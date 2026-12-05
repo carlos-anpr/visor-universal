@@ -1,0 +1,30 @@
+{
+  "apiVersion": "1.0",
+  "id": "visor.pptx",
+  "name": "Visor PowerPoint",
+  "version": "1.1.0",
+  "description": "Visor, editor básico y modo presentación a pantalla completa (manual y automático) para presentaciones PowerPoint (.pptx, .ppsx, .potx).",
+  "author": "Visor Universal",
+  "extensions": [
+    "pptx",
+    "ppsx",
+    "potx"
+  ],
+  "mimeTypes": [
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "application/vnd.openxmlformats-officedocument.presentationml.slideshow",
+    "application/vnd.openxmlformats-officedocument.presentationml.template"
+  ],
+  "entry": "viewer.js",
+  "styles": [
+    "viewer.css"
+  ],
+  "capabilities": [
+    "read",
+    "write",
+    "search",
+    "print",
+    "export"
+  ],
+  "backend": null
+}

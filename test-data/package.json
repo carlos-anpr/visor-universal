@@ -1,0 +1,14 @@
+{
+  "name": "visor-universal-test-data",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Generador de PDFs de prueba y plugin dummy para Visor Universal",
+  "type": "module",
+  "scripts": {
+    "generate": "node generate-samples.mjs"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0",
+    "pdf-lib": "^1.17.1"
+  }
+}

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Visor Universal</title>
+  <script src="theme-init.js"></script>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div id="uv-app" class="uv-app">
+    <header class="uv-titlebar" id="uv-titlebar">
+      <div class="uv-brand" aria-hidden="true">
+        <span class="uv-brand-mark" data-icon="appMark"></span>
+      </div>
+      <button type="button" class="uv-tabs-nav" id="uv-tabs-prev" title="Desplazar pestañas a la izquierda" aria-label="Desplazar pestañas a la izquierda" hidden>
+        <span data-icon="chevronLeft"></span>
+      </button>
+      <div class="uv-tabs" id="uv-tabs" role="tablist" aria-label="Documentos abiertos"></div>
+      <button type="button" class="uv-tabs-nav" id="uv-tabs-next" title="Desplazar pestañas a la derecha" aria-label="Desplazar pestañas a la derecha" hidden>
+        <span data-icon="chevronRight"></span>
+      </button>
+      <button type="button" class="uv-tab-add" id="uv-btn-newtab" title="Nuevo documento (Ctrl+N)" aria-label="Nuevo documento" aria-haspopup="menu" aria-controls="uv-newdoc-menu" aria-expanded="false">
+        <span data-icon="plus"></span>
+      </button>
+      <button type="button" class="uv-tab-add uv-tabs-menu-btn" id="uv-btn-tabs-menu" title="Todas las pestañas" aria-label="Todas las pestañas" aria-haspopup="menu" aria-controls="uv-tabs-menu" aria-expanded="false">
+        <span data-icon="chevronDown"></span>
+      </button>
+      <div class="uv-titlebar-spacer" data-tauri-drag-region></div>
+      <div class="uv-toolbar">
+        <button type="button" class="uv-tool-btn" id="uv-btn-open" title="Abrir documento (Ctrl+O)">
+          <span class="uv-tool-icon" data-icon="open"></span>
+          <span class="uv-tool-label">Abrir</span>
+        </button>
+        <button type="button" class="uv-tool-btn" id="uv-btn-save" title="Guardar documento (Ctrl+S)" disabled>
+          <span class="uv-tool-icon" data-icon="save"></span>
+          <span class="uv-tool-label">Guardar</span>
+        </button>
+        <button type="button" class="uv-tool-btn" id="uv-btn-plugins" title="Gestionar plugins (Ctrl+Shift+P)">
+          <span class="uv-tool-icon" data-icon="plugins"></span>
+          <span class="uv-tool-label">Plugins</span>
+          <span class="uv-badge" id="uv-plugins-badge">0</span>
+        </button>
+        <button type="button" class="uv-tool-btn uv-theme-btn" id="uv-theme-toggle" title="Cambiar a tema oscuro" aria-label="Cambiar a tema oscuro">
+          <span class="uv-tool-icon" id="uv-theme-icon" data-icon="moon"></span>
+        </button>
+      </div>
+    </header>
+
+    <main id="workspace" class="uv-workspace">
+      <section id="uv-welcome" class="uv-welcome" aria-label="Bienvenida" hidden></section>
+      <div id="uv-tab-panes" class="uv-tab-panes" hidden></div>
+      <div id="uv-boot-screen" class="uv-boot-screen" role="status" aria-live="polite">
+        <div class="uv-spinner"></div>
+        <p class="uv-boot-text">Cargando Visor Universal…</p>
+      </div>
+    </main>
+
+    <footer class="uv-statusbar" id="statusbar">
+      <div class="uv-status-zone uv-status-left" id="status-left"></div>
+      <div class="uv-status-zone uv-status-center" id="status-center"></div>
+      <div class="uv-status-zone uv-status-right" id="status-right"></div>
+      <div class="uv-status-plugin" id="status-plugin"></div>
+    </footer>
+  </div>
+
+  <div id="uv-tabs-menu" class="uv-tabs-menu" role="menu" aria-label="Todas las pestañas" hidden></div>
+  <div id="uv-newdoc-menu" class="uv-newdoc-menu" role="menu" aria-label="Nuevo documento" hidden></div>
+  <div class="uv-toasts" id="uv-toasts" aria-live="polite" aria-atomic="false"></div>
+  <div id="uv-modal-root"></div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

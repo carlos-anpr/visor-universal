@@ -1,0 +1,14 @@
+{
+  "apiVersion": "1.0",
+  "id": "test.txt",
+  "name": "Visor TXT (Prueba)",
+  "version": "1.0.0",
+  "description": "Plugin mínimo de prueba para validar la instalación en caliente de plugins y la apertura de archivos .txt.",
+  "author": "Visor Universal",
+  "extensions": ["txt"],
+  "mimeTypes": ["text/plain"],
+  "entry": "viewer.js",
+  "styles": ["viewer.css"],
+  "capabilities": ["read", "write"],
+  "backend": null
+}

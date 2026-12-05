@@ -1,0 +1,78 @@
+# Configuración de despliegue de Visor Universal
+# Archivo de demostración: servicios, puertos, variables y comentarios.
+version: "3.9"
+nombre: visor-universal
+entorno: producción
+descripcion: >-
+  Despliegue de prueba con una API, una web, PostgreSQL,
+  Redis y una red interna para el equipo de operaciones.
+servicios:
+  api:
+    imagen: ghcr.io/visor-universal/api:1.0.0
+    puerto: 8080
+    replicas: 2
+    variables:
+      NODE_ENV: production
+      IDIOMA: es-ES
+      ZONA_HORARIA: Europe/Madrid
+      URL_BASE: "https://api.visoruniversal.example"
+      TELEMETRIA: "false"
+    salud:
+      ruta: /salud
+      intervalo: 30s
+      reintentos: 3
+    etiquetas:
+      - web
+      - api
+  web:
+    imagen: ghcr.io/visor-universal/web:1.0.0
+    puerto: 443
+    protocolo: https
+    depende_de:
+      - api
+    variables:
+      API_URL: "http://api:8080"
+      TEMA_POR_DEFECTO: sistema
+  base_datos:
+    imagen: postgres:16
+    puerto: 5432
+    volumen: datos-postgres
+    variables:
+      POSTGRES_DB: visor_universal
+      POSTGRES_USER: visor
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
+    salud:
+      comando:
+        - pg_isready
+        - -U
+        - visor
+      intervalo: 10s
+  busqueda:
+    imagen: redis:7-alpine
+    puerto: 6379
+    memoria_maxima: 512Mi
+    persistencia: false
+puertos:
+  - nombre: web
+    publico: 443
+    interno: 443
+    protocolo: tcp
+  - nombre: api
+    publico: 8080
+    interno: 8080
+    protocolo: tcp
+volumenes:
+  datos-postgres:
+    tamano: 20Gi
+    clase: estandar
+redes:
+  - nombre: visor-net
+    driver: bridge
+despliegue:
+  estrategia: rolling
+  maximo_sin_disponibilidad: 1
+  maximo_excedente: 2
+  ventana: "23:00-02:00"
+  notificaciones:
+    correo: devops@visoruniversal.example
+    slack: "#despliegues"

@@ -1,0 +1,141 @@
+.uvmd-root {
+  --uvmd-canvas: color-mix(in srgb, #f3f5f8 82%, var(--uv-bg, #f3f5f8));
+  --uvmd-surface: var(--uv-surface, #fff);
+  --uvmd-raised: color-mix(in srgb, #f8fafc 80%, var(--uv-surface-2, #f8fafc));
+  --uvmd-edge: color-mix(in srgb, var(--uv-border, #0f172a) 50%, transparent);
+  --uvmd-text: var(--uv-text, #0f172a);
+  --uvmd-muted: var(--uv-text-muted, #475569);
+  --uvmd-accent: var(--uv-accent, #2563eb);
+  --uvmd-soft: var(--uv-accent-soft, #eff6ff);
+  --uvmd-float-shadow: 0 14px 36px #0f172a26, 0 2px 6px #0f172a12;
+  --uvmd-mono: "Cascadia Mono", Consolas, monospace;
+  --uvmd-motion: 140ms cubic-bezier(0.2, 0, 0, 1);
+  --uvmd-zoom: 1;
+  position: relative; display: flex; flex-direction: column; width: 100%; height: 100%;
+  overflow: hidden; color: var(--uvmd-text); background: var(--uvmd-canvas);
+  font: 13px/1.35 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+}
+.uvmd-root[data-theme="dark"] {
+  --uvmd-canvas: color-mix(in srgb, #0d1117 82%, var(--uv-bg, #0d1117));
+  --uvmd-surface: color-mix(in srgb, #161b22 80%, var(--uv-surface, #161b22));
+  --uvmd-raised: color-mix(in srgb, #1f2630 80%, var(--uv-surface-2, #1f2630));
+  --uvmd-edge: #f8fafc17;
+  --uvmd-text: var(--uv-text, #f1f5f9);
+  --uvmd-muted: var(--uv-text-muted, #94a3b8);
+  --uvmd-accent: var(--uv-accent, #60a5fa);
+  --uvmd-soft: var(--uv-accent-soft, #60a5fa24);
+  --uvmd-float-shadow: 0 14px 36px #0008, 0 2px 6px #0005;
+  color-scheme: dark;
+}
+.uvmd-root [hidden] { display: none !important; }
+.uvmd-root:focus { outline: none; }
+.uvmd-root :is(button,input) { font: inherit; }
+.uvmd-root :is(button,input,.uvmd-divider,.uvmd-preview-scroll):focus-visible {
+  outline: 2px solid var(--uvmd-accent); outline-offset: -1px;
+}
+.uvmd-button, .uvmd-icon-button, .uvmd-field {
+  min-height: 32px; box-sizing: border-box; padding: 4px 8px; border: 1px solid transparent;
+  border-radius: 8px; background: transparent; color: inherit;
+  transition: background-color var(--uvmd-motion), border-color var(--uvmd-motion), color var(--uvmd-motion);
+}
+.uvmd-button, .uvmd-icon-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; white-space: nowrap;
+}
+.uvmd-root .uvmd-button { font-weight: 550; }
+.uvmd-icon-button { width: 32px; padding: 0; flex: none; }
+.uvmd-button svg, .uvmd-icon-button svg { display: block; flex: none; pointer-events: none; }
+.uvmd-root :is(.uvmd-button,.uvmd-icon-button):hover:not(:disabled) { background: var(--uvmd-raised); }
+.uvmd-root :is(.uvmd-button,.uvmd-icon-button):disabled { opacity: .46; cursor: default; }
+.uvmd-root :is(.uvmd-button,.uvmd-icon-button):is([aria-pressed="true"],[aria-expanded="true"]) {
+  color: var(--uvmd-accent); background: var(--uvmd-soft);
+}
+.uvmd-root .uvmd-primary { background: var(--uvmd-accent); color: var(--uv-accent-contrast, #fff); }
+.uvmd-root[data-theme="dark"] .uvmd-primary { color: var(--uv-accent-contrast, #0d1117); }
+.uvmd-root .uvmd-primary:hover:not(:disabled) { background: var(--uv-accent-hover, #1d4ed8); }
+.uvmd-chrome { position: relative; z-index: 3; background: var(--uvmd-surface); flex: none; }
+.uvmd-toolbar, .uvmd-formatbar, .uvmd-group { display: flex; flex-wrap: wrap; align-items: center; }
+.uvmd-toolbar, .uvmd-formatbar { padding: 7px 12px; gap: 7px 12px; border-bottom: 1px solid var(--uvmd-edge); }
+.uvmd-formatbar { background: var(--uvmd-raised); animation: uvmd-reveal var(--uvmd-motion) both; }
+.uvmd-group { min-width: 0; gap: 3px; }
+.uvmd-formatbar .uvmd-group + .uvmd-group { padding-inline-start: 9px; border-inline-start: 1px solid var(--uvmd-edge); }
+.uvmd-actions { margin-inline-start: auto; }
+.uvmd-zoom { min-width: 52px; font-variant-numeric: tabular-nums; }
+.uvmd-segmented {
+  padding: 3px; gap: 2px; border: 1px solid var(--uvmd-edge); border-radius: 999px;
+  background: var(--uvmd-raised);
+}
+.uvmd-segmented .uvmd-button { border-radius: 999px; min-height: 28px; }
+.uvmd-root .uvmd-segmented .uvmd-button[aria-pressed="true"] {
+  background: var(--uvmd-surface); box-shadow: 0 1px 3px #0f172a17; border-color: var(--uvmd-edge);
+}
+.uvmd-body, .uvmd-panes { display: flex; flex: 1; min-height: 0; min-width: 0; }
+.uvmd-sidebar {
+  width: min(224px, 42%); flex: none; display: flex; flex-direction: column;
+  background: var(--uvmd-surface); border-inline-end: 1px solid var(--uvmd-edge);
+}
+.uvmd-outline-title { padding: 14px 13px 5px; font-weight: 650; }
+.uvmd-outline { overflow: auto; padding: 4px 8px 10px; scrollbar-gutter: stable; }
+.uvmd-outline .uvmd-button {
+  width: 100%; text-align: start; white-space: normal; justify-content: flex-start;
+  padding-inline-start: calc(8px + min(32px, var(--uvmd-depth, 0) * 7px)); overflow-wrap: anywhere;
+}
+.uvmd-outline-empty { margin: 6px; color: var(--uvmd-muted); }
+.uvmd-editor-pane { flex: 0 1 var(--uvmd-split, 50%); min-width: 0; background: var(--uvmd-surface); }
+.uvmd-editor-pane:has(+ .uvmd-divider[hidden]) { flex: 1; }
+.uvmd-editor-pane .cm-editor { height: 100%; font-size: calc(14px * var(--uvmd-zoom)); }
+.uvmd-editor-pane .cm-editor.cm-focused { outline: 0; }
+.uvmd-editor-pane .cm-scroller { font-family: var(--uvmd-mono); line-height: 1.65; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.uvmd-editor-pane .cm-content { padding: 18px 0 56px; caret-color: var(--uvmd-text); }
+.uvmd-editor-pane .cm-line { padding-inline: 8px 12px; }
+.uvmd-editor-pane .cm-cursor { border-color: var(--uvmd-text); }
+.uvmd-editor-pane .cm-gutters {
+  background: var(--uvmd-raised); color: var(--uvmd-muted); border-inline-end: 1px solid var(--uvmd-edge);
+}
+.uvmd-editor-pane .cm-lineNumbers .cm-gutterElement { padding-inline: 5px 8px; }
+.uvmd-editor-pane .cm-selectionBackground, .uvmd-editor-pane .cm-focused .cm-selectionBackground {
+  background: color-mix(in srgb, var(--uvmd-accent) 24%, transparent);
+}
+.uvmd-token-heading { color: var(--uvmd-accent); font-weight: 700; }
+.uvmd-token-bold { font-weight: 700; }
+.uvmd-token-italic { font-style: italic; }
+.uvmd-token-strike { text-decoration: line-through; }
+.uvmd-token-link { color: var(--uvmd-accent); }
+.uvmd-token-code { color: var(--uvmd-text); background: var(--uvmd-raised); }
+.uvmd-token-quote { color: var(--uvmd-muted); }
+.uvmd-find-match { background: #eab30850; }
+.uvmd-find-active { background: #f9731677; }
+.uvmd-divider { width: 8px; flex: none; cursor: col-resize; touch-action: none; background: var(--uvmd-canvas); position: relative; }
+.uvmd-divider::after { position: absolute; content: ''; inset: 0 3px; background: var(--uvmd-edge); }
+.uvmd-divider:is(:hover,:focus-visible)::after { background: var(--uvmd-accent); }
+.uvmd-preview-scroll { flex: 1; min-width: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.uvmd-root .uvmd-preview-scroll .uvmd-markdown-body {
+  font-size: calc(16px * var(--uvmd-zoom)); min-height: 100%; background: var(--uvmd-surface);
+}
+.uvmd-find {
+  position: absolute; z-index: 5; top: calc(100% + 10px); inset-inline-end: 12px; width: max-content;
+  max-width: calc(100% - 24px); box-sizing: border-box; display: grid; gap: 6px; padding: 8px;
+  border: 1px solid var(--uvmd-edge); border-radius: 12px; backdrop-filter: blur(14px);
+  background: color-mix(in srgb, var(--uvmd-surface) 86%, transparent);
+  box-shadow: var(--uvmd-float-shadow); animation: uvmd-reveal var(--uvmd-motion) both;
+}
+.uvmd-find-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.uvmd-find .uvmd-field { flex: 1 1 130px; }
+.uvmd-field { border-color: var(--uvmd-edge); background: var(--uvmd-surface); min-width: 0; }
+.uvmd-counter:not(:empty) {
+  padding: 3px 8px; border-radius: 999px; background: var(--uvmd-raised);
+  color: var(--uvmd-muted); white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.uvmd-dialog {
+  width: min(430px, 90%); padding: 18px; border-radius: 12px; border: 1px solid var(--uvmd-edge);
+  color: var(--uvmd-text); background: var(--uvmd-surface); box-shadow: var(--uvmd-float-shadow);
+}
+.uvmd-dialog::backdrop { background: #0f172a70; }
+.uvmd-dialog-form, .uvmd-dialog-field { display: grid; gap: 9px; }
+.uvmd-dialog-title { margin: 0 0 6px; font-size: 17px; }
+.uvmd-dialog-actions { display: flex; justify-content: flex-end; gap: 5px; }
+.uvmd-print-frame { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; }
+@keyframes uvmd-reveal {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) { .uvmd-root { --uvmd-motion: 0ms linear; } }

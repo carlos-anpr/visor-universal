@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="t">
+  <title id="t">Visor Universal</title>
+  <defs>
+    <!-- Fondo: índigo profundo → azul eléctrico -->
+    <linearGradient id="bg" x1="96" y1="16" x2="416" y2="496" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0B1221"/>
+      <stop offset="0.5" stop-color="#172554"/>
+      <stop offset="1" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <!-- Destello cian arriba a la derecha -->
+    <radialGradient id="glow" cx="408" cy="88" r="300" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#22D3EE" stop-opacity="0.42"/>
+      <stop offset="0.55" stop-color="#22D3EE" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#22D3EE" stop-opacity="0"/>
+    </radialGradient>
+    <!-- Plano izquierdo: hoja de documento vítrea -->
+    <linearGradient id="sheetL" x1="0" y1="130" x2="0" y2="378" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#BFDBFE" stop-opacity="0.55"/>
+    </linearGradient>
+    <!-- Plano derecho: acento luminoso cian -->
+    <linearGradient id="sheetR" x1="0" y1="130" x2="0" y2="378" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#67E8F9" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#22D3EE" stop-opacity="0.50"/>
+    </linearGradient>
+    <clipPath id="clipL">
+      <polygon points="128,130 204,130 242,162 286,378 226,378"/>
+    </clipPath>
+    <filter id="halo" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="18"/>
+    </filter>
+  </defs>
+
+  <!-- Squircle -->
+  <rect x="8" y="8" width="496" height="496" rx="116" fill="url(#bg)"/>
+  <rect x="8" y="8" width="496" height="496" rx="116" fill="url(#glow)"/>
+  <rect x="9.5" y="9.5" width="493" height="493" rx="114.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="3"/>
+
+  <!-- Halo bajo el emblema -->
+  <polygon points="128,130 236,130 286,378 226,378" fill="#22D3EE" fill-opacity="0.35" filter="url(#halo)"/>
+  <polygon points="276,130 384,130 286,378 226,378" fill="#22D3EE" fill-opacity="0.35" filter="url(#halo)"/>
+
+  <!-- Emblema: dos planos translúcidos en «V» / prisma -->
+  <polygon points="276,130 384,130 286,378 226,378" fill="url(#sheetR)"/>
+  <polygon points="128,130 204,130 242,162 286,378 226,378" fill="url(#sheetL)"/>
+  <!-- Intersección: núcleo del prisma -->
+  <g clip-path="url(#clipL)">
+    <polygon points="276,130 384,130 286,378 226,378" fill="#ECFEFF" fill-opacity="0.85"/>
+  </g>
+  <!-- Pliegue de la hoja -->
+  <polygon points="204,130 242,162 210,166" fill="#A5F3FC"/>
+  <!-- Brillo vítreo del borde superior -->
+  <line x1="276" y1="131.5" x2="384" y2="131.5" stroke="#FFFFFF" stroke-opacity="0.9" stroke-width="3"/>
+  <line x1="128" y1="131.5" x2="204" y2="131.5" stroke="#FFFFFF" stroke-width="3"/>
+</svg>

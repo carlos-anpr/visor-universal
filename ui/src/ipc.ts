@@ -1,0 +1,198 @@
+import type {
+  AppState,
+  FileMeta,
+  InstalledPluginInfo,
+  PluginManifest,
+  ThemeMode
+} from './types.js';
+import { baseName, extensionOf, normalizeExtension } from './util.js';
+
+type RawRecord = Record<string, unknown>;
+
+function isRecord(value: unknown): value is RawRecord {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function asString(value: unknown, fallback = ''): string {
+  return typeof value === 'string' ? value : fallback;
+}
+
+function asStringArray(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+}
+
+function asNumber(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+}
+
+export function hasTauri(): boolean {
+  return typeof window.__TAURI__?.core?.invoke === 'function';
+}
+
+/** Invoca un comando IPC de Rust expuesto por Tauri v2. */
+export async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  const api = window.__TAURI__?.core?.invoke;
+  if (typeof api !== 'function') {
+    throw new Error(
+      'La API de escritorio de Tauri no está disponible. Abre Visor Universal desde la aplicación de escritorio.'
+    );
+  }
+  return api<T>(command, args);
+}
+
+/** Escucha un evento nativo de Tauri y entrega directamente su payload. */
+export async function listen<T>(
+  event: string,
+  handler: (payload: T) => void
+): Promise<() => void> {
+  const api = window.__TAURI__?.event?.listen;
+  if (typeof api !== 'function') {
+    return () => {};
+  }
+  try {
+    return await api<T>(event, (nativeEvent) => handler(nativeEvent.payload));
+  } catch (error) {
+    console.warn(`No se pudo escuchar el evento «${event}»`, error);
+    return () => {};
+  }
+}
+
+/** Convierte distintos formatos de respuesta binaria a Uint8Array. */
+export function toUint8Array(value: unknown): Uint8Array {
+  if (value instanceof Uint8Array) {
+    return value;
+  }
+  if (value instanceof ArrayBuffer) {
+    return new Uint8Array(value);
+  }
+  if (ArrayBuffer.isView(value)) {
+    return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  }
+  if (Array.isArray(value) && value.every((item) => typeof item === 'number')) {
+    return Uint8Array.from(value as number[]);
+  }
+  if (value && typeof value === 'object') {
+    const candidate = value as {
+      data?: unknown;
+      buffer?: unknown;
+      byteLength?: unknown;
+      length?: unknown;
+    };
+    if (candidate.data !== undefined) {
+      return toUint8Array(candidate.data);
+    }
+    if (candidate.buffer instanceof ArrayBuffer) {
+      return new Uint8Array(candidate.buffer);
+    }
+    if (typeof candidate.byteLength === 'number') {
+      try {
+        return new Uint8Array(value as ArrayBuffer);
+      } catch {
+        // Se intenta la conversión tipo array más abajo.
+      }
+    }
+    if (typeof candidate.length === 'number') {
+      const items = Array.prototype.slice.call(value as ArrayLike<number>);
+      if (items.every((item) => typeof item === 'number')) {
+        return Uint8Array.from(items as number[]);
+      }
+    }
+  }
+  throw new Error('El host devolvió datos binarios en un formato no reconocido.');
+}
+
+/**
+ * Convierte bytes a base64 por bloques de 32 KB para no desbordar la pila
+ * de llamadas con documentos grandes (PDFs de 20+ MB).
+ */
+export function bytesToBase64(bytes: Uint8Array): string {
+  const chunkSize = 32 * 1024;
+  const parts: string[] = [];
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    const chunk = bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length));
+    parts.push(String.fromCharCode.apply(null, chunk as unknown as number[]));
+  }
+  return btoa(parts.join(''));
+}
+
+export function errorMessage(error: unknown): string {
+  if (typeof error === 'string') {
+    return error;
+  }
+  if (error instanceof Error) {
+    return error.message;
+  }
+  try {
+    return JSON.stringify(error);
+  } catch {
+    return String(error);
+  }
+}
+
+export function normalizePluginInfo(raw: unknown): InstalledPluginInfo {
+  const record = isRecord(raw) ? raw : {};
+  const manifestRecord = isRecord(record.manifest) ? record.manifest : {};
+
+  const extensions = asStringArray(manifestRecord.extensions)
+    .map(normalizeExtension)
+    .filter((extension) => extension.length > 0);
+
+  const manifest: PluginManifest = {
+    apiVersion: asString(
+      manifestRecord.apiVersion,
+      asString(manifestRecord.api_version, '1.0')
+    ),
+    id: asString(manifestRecord.id),
+    name: asString(manifestRecord.name, asString(manifestRecord.id, 'Plugin')),
+    version: asString(manifestRecord.version, '0.0.0'),
+    description: asString(manifestRecord.description),
+    author: asString(manifestRecord.author),
+    extensions,
+    mimeTypes: asStringArray(manifestRecord.mimeTypes ?? manifestRecord.mime_types),
+    entry: asString(manifestRecord.entry, 'viewer.js'),
+    styles: asStringArray(manifestRecord.styles),
+    capabilities: asStringArray(manifestRecord.capabilities),
+    backend: (manifestRecord.backend ?? null) as PluginManifest['backend']
+  };
+
+  return {
+    manifest,
+    enabled: record.enabled !== false,
+    installDir: asString(record.installDir, asString(record.install_dir)),
+    bundled: record.bundled === true
+  };
+}
+
+export function normalizeFileMeta(raw: unknown, fallbackPath: string): FileMeta {
+  const record = isRecord(raw) ? raw : {};
+  const path = asString(record.path, fallbackPath);
+  return {
+    path,
+    name: asString(record.name, baseName(path)),
+    extension: normalizeExtension(asString(record.extension, extensionOf(path))),
+    size: asNumber(record.size),
+    modifiedMs: asNumber(record.modifiedMs ?? record.modified_ms)
+  };
+}
+
+export function fallbackFileMeta(filePath: string): FileMeta {
+  return {
+    path: filePath,
+    name: baseName(filePath),
+    extension: extensionOf(filePath),
+    size: 0,
+    modifiedMs: 0
+  };
+}
+
+export function normalizeAppState(raw: unknown): AppState {
+  const record = isRecord(raw) ? raw : {};
+  const rawTheme = asString(record.theme, 'system');
+  const theme: ThemeMode =
+    rawTheme === 'light' || rawTheme === 'dark' || rawTheme === 'system' ? rawTheme : 'system';
+  return {
+    theme,
+    recentFiles: asStringArray(record.recentFiles ?? record.recent_files),
+    lastTabs: asStringArray(record.lastTabs ?? record.last_tabs)
+  };
+}

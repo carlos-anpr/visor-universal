@@ -1,0 +1,35 @@
+{
+  "apiVersion": "1.0",
+  "id": "visor.xlsx",
+  "name": "Visor Excel y CSV",
+  "version": "1.3.0",
+  "description": "Visor y editor visual de hojas de cálculo Excel (.xlsx, .xls, .ods) y CSV/TSV con fórmulas, coloreado por grupos, filtros, guardado con estilos, tablas dinámicas, gráficos y dashboard automático.",
+  "author": "Visor Universal",
+  "extensions": [
+    "xlsx",
+    "xlsm",
+    "xls",
+    "ods",
+    "csv",
+    "tsv"
+  ],
+  "mimeTypes": [
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.ms-excel",
+    "application/vnd.oasis.opendocument.spreadsheet",
+    "text/csv",
+    "text/tab-separated-values"
+  ],
+  "entry": "viewer.js",
+  "styles": [
+    "viewer.css"
+  ],
+  "capabilities": [
+    "read",
+    "write",
+    "search",
+    "print",
+    "export"
+  ],
+  "backend": null
+}

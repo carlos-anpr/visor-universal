@@ -1,0 +1,206 @@
+
+.uvpdf-root {
+  --uvpdf-motion: 140ms cubic-bezier(0.2, 0, 0, 1);
+  --uvpdf-canvas-bg: color-mix(in srgb, #f3f5f8 82%, var(--uv-bg, #f3f5f8));
+  --uvpdf-surface: var(--uv-surface, #fff);
+  --uvpdf-raised: color-mix(in srgb, #f8fafc 80%, var(--uv-surface-2, #f8fafc));
+  --uvpdf-edge: color-mix(in srgb, var(--uv-border, #0f172a) 55%, transparent);
+  --uvpdf-muted: var(--uv-text-muted, #475569);
+  --uvpdf-accent: var(--uv-accent, #2563eb);
+  --uvpdf-accent-soft: var(--uv-accent-soft, #eff6ff);
+  --uvpdf-paper-shadow: 0 8px 28px rgba(15, 23, 42, .13);
+  --uvpdf-float-shadow: 0 14px 36px #0f172a26, 0 2px 6px #0f172a12;
+  position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; overflow: hidden;
+  color: var(--uv-text, #0f172a); background: var(--uvpdf-canvas-bg);
+  font: 13px/1.35 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+}
+.uvpdf-root[data-theme="dark"] {
+  --uvpdf-canvas-bg: color-mix(in srgb, #0d1117 82%, var(--uv-bg, #0d1117));
+  --uvpdf-surface: color-mix(in srgb, #161b22 80%, var(--uv-surface, #161b22));
+  --uvpdf-raised: color-mix(in srgb, #1f2630 80%, var(--uv-surface-2, #1f2630));
+  --uvpdf-edge: color-mix(in srgb, #f8fafc 9%, transparent);
+  --uvpdf-muted: var(--uv-text-muted, #94a3b8);
+  --uvpdf-accent: var(--uv-accent, #60a5fa);
+  --uvpdf-accent-soft: var(--uv-accent-soft, #60a5fa24);
+  --uvpdf-paper-shadow: 0 10px 32px rgba(0, 0, 0, .45);
+  --uvpdf-float-shadow: 0 14px 36px #0008, 0 2px 6px #0005;
+  color-scheme: dark;
+  color: var(--uv-text, #f1f5f9);
+}
+.uvpdf-root:focus { outline: none; }
+.uvpdf-root [hidden] { display: none !important; }
+.uvpdf-root :is(button,input,select,textarea) { font: inherit; }
+.uvpdf-root button, .uvpdf-select, .uvpdf-page-input, .uvpdf-query {
+  box-sizing: border-box; min-height: 32px; color: inherit; border: 1px solid transparent;
+  border-radius: 8px; background: transparent; padding: 4px 8px;
+  transition: background-color var(--uvpdf-motion), border-color var(--uvpdf-motion), color var(--uvpdf-motion), box-shadow var(--uvpdf-motion);
+}
+.uvpdf-root button { cursor: pointer; white-space: nowrap; }
+.uvpdf-root button:disabled { opacity: .46; cursor: default; }
+.uvpdf-root button:hover:not(:disabled) { background: var(--uvpdf-raised); }
+.uvpdf-root :is(button,input,select,textarea):focus-visible {
+  outline: 2px solid var(--uvpdf-accent); outline-offset: 2px;
+}
+.uvpdf-root button[aria-pressed="true"], .uvpdf-root button[aria-current="true"] {
+  color: var(--uvpdf-accent); background: var(--uvpdf-accent-soft);
+}
+.uvpdf-root .uvpdf-control {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-weight: 550;
+}
+.uvpdf-root .uvpdf-icon-button { width: 32px; flex: none; padding: 0; }
+.uvpdf-icon { display: block; flex: none; pointer-events: none; }
+.uvpdf-chrome { container-type: inline-size; position: relative; z-index: 5; flex: none; background: var(--uvpdf-surface); }
+.uvpdf-toolbar, .uvpdf-editbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 7px 12px; padding: 8px 12px;
+  border-bottom: 1px solid var(--uvpdf-edge);
+}
+.uvpdf-group { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 3px; }
+.uvpdf-view-settings { flex: 1 1 auto; justify-content: center; gap: 5px; }
+.uvpdf-main-actions { margin-inline-start: auto; }
+.uvpdf-sep { flex: none; width: 1px; height: 20px; margin-inline: 3px; background: var(--uvpdf-edge); }
+.uvpdf-segmented {
+  display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; align-items: center;
+  border: 1px solid var(--uvpdf-edge); border-radius: 999px; background: var(--uvpdf-raised);
+}
+.uvpdf-root .uvpdf-segmented button { border-radius: 999px; min-height: 28px; }
+.uvpdf-root .uvpdf-segmented button[aria-pressed="true"] {
+  border-color: var(--uvpdf-edge); background: var(--uvpdf-surface); box-shadow: 0 1px 3px #0f172a17;
+}
+.uvpdf-root .uvpdf-edit-toggle {
+  border-radius: 999px; color: var(--uvpdf-accent); background: var(--uvpdf-accent-soft); padding-inline: 11px;
+}
+.uvpdf-root .uvpdf-edit-toggle:hover:not(:disabled), .uvpdf-root .uvpdf-edit-toggle[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--uvpdf-accent) 20%, var(--uvpdf-surface));
+}
+.uvpdf-root .uvpdf-primary {
+  background: var(--uvpdf-accent);
+  color: var(--uv-accent-contrast, #fff);
+}
+.uvpdf-root .uvpdf-primary:hover:not(:disabled) { background: var(--uv-accent-hover, #1d4ed8); }
+.uvpdf-root[data-theme="dark"] .uvpdf-primary { color: var(--uv-accent-contrast, #0d1117); }
+.uvpdf-editbar {
+  justify-content: space-between; background: var(--uvpdf-raised);
+  animation: uvpdf-reveal var(--uvpdf-motion) both;
+}
+.uvpdf-editbar .uvpdf-group + .uvpdf-group { padding-inline-start: 10px; border-inline-start: 1px solid var(--uvpdf-edge); }
+.uvpdf-swatches { display: inline-flex; align-items: center; gap: 4px; padding-inline: 3px; }
+.uvpdf-root .uvpdf-swatch {
+  display: grid; place-items: center; width: 25px; height: 25px; min-height: 0; padding: 2px;
+  border-radius: 50%;
+}
+.uvpdf-swatch::before {
+  content: ''; width: 15px; height: 15px; border-radius: 50%; background: var(--uvpdf-swatch-color);
+  box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 28%, transparent);
+}
+.uvpdf-root .uvpdf-swatch[aria-pressed="true"] { border-color: var(--uvpdf-accent); }
+.uvpdf-page-input, .uvpdf-select, .uvpdf-query {
+  border-color: var(--uvpdf-edge); background: var(--uvpdf-surface); max-width: 100%;
+}
+.uvpdf-page-input { width: 42px; text-align: center; appearance: textfield; padding-inline: 3px; }
+.uvpdf-page-input::-webkit-inner-spin-button { appearance: none; }
+.uvpdf-total, .uvpdf-counter { white-space: nowrap; color: var(--uvpdf-muted); font-variant-numeric: tabular-nums; }
+.uvpdf-total { margin-inline: 2px 4px; }
+.uvpdf-body { display: flex; flex: 1; min-height: 0; min-width: 0; }
+.uvpdf-sidebar {
+  width: min(224px, 48%); flex: none; display: flex; flex-direction: column;
+  background: var(--uvpdf-surface); border-inline-end: 1px solid var(--uvpdf-edge);
+}
+.uvpdf-side-tabs { margin: 10px 10px 3px; }
+.uvpdf-side-tabs button { flex: 1; }
+.uvpdf-side-content { flex: 1; min-height: 0; overflow: auto; padding: 9px 10px; overflow-wrap: anywhere; }
+.uvpdf-side-content ul { list-style: none; margin: 0; padding: 0 0 0 9px; }
+.uvpdf-side-content li { margin-bottom: 3px; }
+.uvpdf-side-content li button { text-align: left; width: 100%; white-space: normal; }
+.uvpdf-side-footer { display: grid; gap: 4px; padding: 7px 10px; border-top: 1px solid var(--uvpdf-edge); }
+.uvpdf-side-footer .uvpdf-control { justify-content: flex-start; white-space: normal; text-align: start; }
+.uvpdf-thumb { display: grid; gap: 3px; margin-bottom: 10px; }
+.uvpdf-root .uvpdf-thumb-card {
+  position: relative; display: grid; justify-items: center; padding: 10px 5px 25px;
+  border: 1px solid var(--uvpdf-edge); background: var(--uvpdf-raised);
+}
+.uvpdf-root .uvpdf-thumb-card[aria-current="true"] {
+  border-color: var(--uvpdf-accent); background: var(--uvpdf-accent-soft);
+}
+.uvpdf-thumb-number {
+  position: absolute; inset-block-end: 3px; min-width: 20px; padding: 1px 4px; box-sizing: border-box;
+  border-radius: 999px; color: var(--uvpdf-muted); background: var(--uvpdf-surface);
+  font-size: 11px; font-variant-numeric: tabular-nums;
+}
+.uvpdf-thumb-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; }
+.uvpdf-root .uvpdf-thumb-actions button { width: 27px; min-height: 26px; }
+.uvpdf-preview { display: grid; place-items: center; min-height: 72px; min-width: 0; }
+.uvpdf-preview canvas { display: block; max-width: 100%; height: auto; border-radius: 2px; box-shadow: 0 3px 9px #0f172a26; }
+.uvpdf-preview:empty::after { content: ''; width: 45px; height: 62px; background: #fff; box-shadow: 0 3px 9px #0f172a26; }
+.uvpdf-scroll { position: relative; flex: 1; min-width: 0; overflow: auto; scrollbar-gutter: stable; overscroll-behavior: contain; }
+.uvpdf-spread { box-sizing: border-box; width: max-content; min-width: 100%; display: grid; gap: 22px; padding: 16px; }
+.uvpdf-row { display: flex; justify-content: center; gap: 16px; align-items: flex-start; }
+.uvpdf-page {
+  isolation: isolate; position: relative; flex: none; overflow: hidden; border-radius: 3px;
+  background: #fff; color: #141414; box-shadow: var(--uvpdf-paper-shadow); scroll-margin: 12px;
+}
+.uvpdf-page > :is(.uvpdf-canvas,.uvpdf-text-layer,.uvpdf-hits,.uvpdf-marks) { position: absolute; inset: 0; }
+.uvpdf-canvas, .uvpdf-vectors { width: 100%; height: 100%; display: block; }
+.uvpdf-text-layer { overflow: clip; transform-origin: 0 0; text-align: initial; line-height: 1; text-size-adjust: none; }
+.uvpdf-text-layer :is(span,br) {
+  color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0 0;
+}
+.uvpdf-text-layer span.markedContent { top: 0; height: 0; }
+.uvpdf-text-layer ::selection { background: #5098ff66; }
+.uvpdf-hits, .uvpdf-marks, .uvpdf-vectors { pointer-events: none; }
+.uvpdf-hits { z-index: 3; }
+.uvpdf-hit { position: absolute; background: #ffe40075; }
+.uvpdf-hit[data-active="true"] { background: #ff8c00aa; }
+.uvpdf-marks { z-index: 2; }
+.uvpdf-mark { pointer-events: auto; cursor: move; }
+.uvpdf-mark.uvpdf-selected { outline: 1px dashed #286cd0; }
+.uvpdf-root:not([data-tool="read"]) .uvpdf-page { cursor: crosshair; touch-action: none; user-select: none; }
+.uvpdf-root:not([data-tool="read"]) .uvpdf-page :is(.uvpdf-text-layer,.uvpdf-mark) { pointer-events: none; }
+.uvpdf-page .uvpdf-text-mark, .uvpdf-page .uvpdf-note {
+  position: absolute; min-height: 0; border: 0; padding: 0; transform-origin: 0 0;
+  font-family: Helvetica, Arial, sans-serif; line-height: 1.25; white-space: pre; cursor: move;
+}
+.uvpdf-page .uvpdf-text-mark { background: transparent; text-align: left; min-width: 8px; min-height: 1em; }
+.uvpdf-note .uvpdf-icon { width: 1em; height: 1.25em; }
+.uvpdf-page .uvpdf-note { background: #fff096; border: 1px solid #c5a64a; padding: 0 4px; }
+.uvpdf-page .uvpdf-editor {
+  position: absolute; z-index: 4; width: 175px; min-height: 48px; box-sizing: border-box;
+  background: #fffef1; border: 1px solid #286cd0; border-radius: 4px; padding: 4px;
+  font: 13px/1.25 Helvetica, Arial, sans-serif;
+}
+.uvpdf-find {
+  position: absolute; z-index: 10; top: calc(100% + 10px); inset-inline-end: 12px;
+  box-sizing: border-box; width: max-content; max-width: calc(100% - 24px);
+  display: flex; align-items: center; flex-wrap: wrap; gap: 5px; padding: 7px;
+  border: 1px solid var(--uvpdf-edge); border-radius: 12px;
+  background: color-mix(in srgb, var(--uvpdf-surface) 86%, transparent);
+  backdrop-filter: blur(14px); box-shadow: var(--uvpdf-float-shadow);
+  animation: uvpdf-reveal var(--uvpdf-motion) both;
+}
+.uvpdf-query { width: 200px; flex: 1 1 140px; min-width: 0; }
+.uvpdf-counter:not(:empty) { padding: 3px 8px; border-radius: 999px; background: var(--uvpdf-raised); }
+.uvpdf-case-label {
+  display: inline-flex; align-items: center; gap: 4px; padding: 4px 6px; border-radius: 8px; cursor: pointer;
+}
+.uvpdf-case-label:has(:checked) { color: var(--uvpdf-accent); background: var(--uvpdf-accent-soft); }
+.uvpdf-case { margin: 0; accent-color: var(--uvpdf-accent); }
+@keyframes uvpdf-reveal {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .uvpdf-root { --uvpdf-motion: 0ms linear; }
+}
+@container (max-width: 680px) {
+  .uvpdf-view-settings { order: 1; justify-content: flex-start; flex-basis: 100%; }
+}
+
+.uvpdf-message { padding: 16px; text-align: center; }
+.uvpdf-print-frame { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; }
+
+.uvpdf-text-layer[data-main-rotation="90"] { transform: rotate(90deg) translateY(-100%); }
+.uvpdf-text-layer[data-main-rotation="180"] { transform: rotate(180deg) translate(-100%, -100%); }
+.uvpdf-text-layer[data-main-rotation="270"] { transform: rotate(270deg) translateX(-100%); }
+
+.uvpdf-vectors { position: absolute; inset: 0; }
+.uvpdf-page .uvpdf-text-mark:hover:not(:disabled) { background: transparent; }
+.uvpdf-page .uvpdf-note:hover:not(:disabled) { background: #ffe772; }

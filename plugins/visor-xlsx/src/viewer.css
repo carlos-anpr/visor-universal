@@ -1,0 +1,220 @@
+.uvxls-root {
+  --uvxls-bg: var(--uv-bg, #f3f6fa);
+  --uvxls-surface: var(--uv-surface, #fff);
+  --uvxls-raised: var(--uv-surface-2, #f4f7fb);
+  --uvxls-text: var(--uv-text, #162435);
+  --uvxls-muted: var(--uv-text-muted, #52667b);
+  --uvxls-edge: var(--uv-border, #dce5ef);
+  --uvxls-accent: var(--uv-accent, #2563eb);
+  --uvxls-accent-text: var(--uv-accent-contrast, #fff);
+  --uvxls-soft: color-mix(in srgb, var(--uvxls-accent) 13%, var(--uvxls-surface));
+  --uvxls-shadow: 0 15px 40px #10274631, 0 2px 6px #10274616;
+  --uvxls-zoom: 1;
+  position: relative; display: flex; flex-direction: column; isolation: isolate;
+  width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden;
+  color: var(--uvxls-text); background: var(--uvxls-bg);
+  font: 13px/1.35 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+}
+.uvxls-root[data-theme="dark"] {
+  --uvxls-bg: var(--uv-bg, #0d1117);
+  --uvxls-surface: var(--uv-surface, #161b22);
+  --uvxls-raised: var(--uv-surface-2, #202938);
+  --uvxls-text: var(--uv-text, #f1f5f9);
+  --uvxls-muted: var(--uv-text-muted, #a7b6c8);
+  --uvxls-edge: var(--uv-border, #344153);
+  --uvxls-accent: var(--uv-accent, #83b3ff);
+  --uvxls-accent-text: var(--uv-accent-contrast, #10243e);
+  --uvxls-shadow: 0 15px 40px #0009, 0 2px 6px #0007;
+  color-scheme: dark;
+}
+.uvxls-root [hidden] { display: none !important; }
+.uvxls-root :is(button,input,textarea,select) { font: inherit; }
+.uvxls-root :is(button,input,textarea,select):focus-visible {
+  outline: 2px solid var(--uvxls-accent); outline-offset: -2px;
+}
+.uvxls-toolbar {
+  flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; padding: 8px 10px;
+  max-height: 34%; overflow: auto; background: var(--uvxls-surface); border-bottom: 1px solid var(--uvxls-edge);
+}
+.uvxls-toolbar-group {
+  flex: none; display: flex; align-items: center; gap: 2px; padding-inline-end: 8px;
+  border-inline-end: 1px solid var(--uvxls-edge);
+}
+.uvxls-toolbar-group:last-child { padding-inline-end: 0; border-inline-end: 0; }
+.uvxls-button, .uvxls-field {
+  box-sizing: border-box; min-height: 29px; padding: 4px 8px; border: 1px solid transparent;
+  border-radius: 6px; background: transparent; color: inherit;
+}
+.uvxls-button {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  gap: 6px; cursor: pointer; white-space: nowrap; line-height: 1.15;
+}
+.uvxls-button:has(> svg:only-child) { padding-inline: 5px; }
+.uvxls-button svg {
+  display: block; width: 16px; height: 16px; fill: none; stroke: currentColor;
+  stroke-width: 1.55; stroke-linecap: round; stroke-linejoin: round; pointer-events: none;
+}
+.uvxls-button:hover:not(:disabled) { background: var(--uvxls-raised); }
+.uvxls-button:is([aria-pressed="true"], [aria-expanded="true"]) {
+  color: var(--uvxls-accent); background: var(--uvxls-soft);
+}
+.uvxls-button:disabled { opacity: .43; cursor: default; }
+.uvxls-button.uvxls-primary {
+  background: var(--uvxls-accent); color: var(--uvxls-accent-text); padding-inline: 9px; font-weight: 650;
+}
+.uvxls-button.uvxls-primary:hover { background: color-mix(in srgb, var(--uvxls-accent) 86%, var(--uvxls-text)); }
+.uvxls-button.uvxls-split { padding-inline: 2px; }
+.uvxls-field { min-width: 0; background: var(--uvxls-surface); border-color: var(--uvxls-edge); }
+.uvxls-field::placeholder { color: var(--uvxls-muted); }
+.uvxls-number-format { width: 105px; }
+.uvxls-zoom-value { min-width: 57px; font-variant-numeric: tabular-nums; }
+.uvxls-formula-bar {
+  display: flex; align-items: center; flex: none; gap: 7px; padding: 5px 10px;
+  background: var(--uvxls-raised); border-bottom: 1px solid var(--uvxls-edge);
+}
+.uvxls-name { flex: 0 1 98px; max-width: 30%; font-variant-numeric: tabular-nums; }
+.uvxls-formula { flex: 1; height: 29px; resize: none; }
+.uvxls-fx {
+  display: grid; width: 25px; height: 26px; flex: none; place-items: center;
+  font: italic 600 16px Georgia, serif; color: var(--uvxls-muted);
+}
+.uvxls-viewport {
+  position: relative; flex: 1; min-height: 0; min-width: 0; overflow: auto;
+  background: var(--uvxls-surface); outline: none; overscroll-behavior: contain;
+  scrollbar-color: var(--uvxls-edge) var(--uvxls-raised); touch-action: none;
+}
+.uvxls-canvas { position: relative; min-width: 100%; min-height: 100%; user-select: none; }
+.uvxls-grid-row { display: contents; }
+.uvxls-cell, .uvxls-header, .uvxls-filter-trigger, .uvxls-fill-handle, .uvxls-guide, .uvxls-cell-editor {
+  position: absolute; box-sizing: border-box;
+}
+.uvxls-cell {
+  display: block; padding: 0 calc(7px * var(--uvxls-zoom)); overflow: hidden; align-content: center;
+  border: 0 solid var(--uvxls-edge); border-right-width: 1px; border-bottom-width: 1px;
+  background: var(--uvxls-surface); font-size: calc(13px * var(--uvxls-zoom));
+  line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; cursor: cell;
+}
+.uvxls-cell.uvxls-pin-x, .uvxls-cell.uvxls-pin-y { z-index: 3; }
+.uvxls-cell.uvxls-pin-x.uvxls-pin-y { z-index: 4; }
+.uvxls-cell.uvxls-wrapped { white-space: pre-wrap; overflow-wrap: anywhere; }
+.uvxls-cell.uvxls-numeric { text-align: right; font-variant-numeric: tabular-nums; }
+.uvxls-cell.uvxls-selected { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--uvxls-accent) 42%, transparent); }
+.uvxls-cell.uvxls-active { outline: 2px solid var(--uvxls-accent); outline-offset: -2px; }
+.uvxls-cell.uvxls-fill-preview { outline: 1px dashed var(--uvxls-accent); outline-offset: -1px; }
+.uvxls-header {
+  z-index: 6; display: flex; align-items: center; justify-content: center;
+  overflow: hidden; color: var(--uvxls-muted); background: var(--uvxls-raised);
+  border: 0 solid var(--uvxls-edge); border-right-width: 1px; border-bottom-width: 1px;
+  font-size: 11px; font-weight: 650; font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.uvxls-header.uvxls-pin-x.uvxls-pin-y { z-index: 7; }
+.uvxls-header.uvxls-header-selected { background: var(--uvxls-soft); color: var(--uvxls-accent); }
+.uvxls-corner { border-radius: 0; min-height: 0; }
+.uvxls-corner::after {
+  content: ""; display: block; width: 11px; height: 11px; background: var(--uvxls-muted);
+  clip-path: polygon(100% 0, 100% 100%, 0 100%); opacity: .55;
+}
+.uvxls-grip-row, .uvxls-grip-col { position: absolute; z-index: 1; }
+.uvxls-grip-row { width: 100%; height: 8px; bottom: -3px; cursor: row-resize; }
+.uvxls-grip-col { height: 100%; width: 8px; right: -3px; cursor: col-resize; }
+.uvxls-grip-row:hover, .uvxls-grip-col:hover { background: var(--uvxls-accent); opacity: .35; }
+.uvxls-guide { z-index: 12; pointer-events: none; border: 0 dotted var(--uvxls-accent); }
+.uvxls-guide[data-axis="row"] { border-top-width: 1px; }
+.uvxls-guide[data-axis="col"] { border-left-width: 1px; }
+.uvxls-viewport[data-resize-cursor="col"], .uvxls-viewport[data-resize-cursor="col"] :is(.uvxls-cell,.uvxls-header) { cursor: col-resize; }
+.uvxls-viewport[data-resize-cursor="row"], .uvxls-viewport[data-resize-cursor="row"] :is(.uvxls-cell,.uvxls-header) { cursor: row-resize; }
+.uvxls-size-hint {
+  position: absolute; z-index: 13; pointer-events: none; padding: 3px 8px; border-radius: 999px;
+  white-space: nowrap; background: var(--uvxls-accent); color: var(--uvxls-accent-text);
+  font-variant-numeric: tabular-nums; font-size: 11px; font-weight: 650;
+}
+.uvxls-objects { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.uvxls-object {
+  position: absolute; box-sizing: border-box; pointer-events: auto; cursor: grab; outline: 1px solid var(--uvxls-edge);
+  background: var(--uvxls-surface); border-radius: 5px; box-shadow: var(--uvxls-shadow); touch-action: none;
+}
+.uvxls-object-selected { z-index: 1; outline: 2px solid var(--uvxls-accent); }
+.uvxls-object-image { display: block; width: 100%; height: 100%; border-radius: inherit; pointer-events: none; }
+.uvxls-object-tools {
+  position: absolute; top: 5px; right: 5px; display: flex; padding: 2px; gap: 2px;
+  border: 1px solid var(--uvxls-edge); border-radius: 7px; background: var(--uvxls-surface);
+  color: var(--uvxls-text); box-shadow: 0 2px 6px #0002;
+}
+.uvxls-object-resize {
+  position: absolute; right: 0; bottom: 0; width: 19px; min-height: 19px; padding: 0;
+  background: var(--uvxls-accent); color: var(--uvxls-accent-text); cursor: nwse-resize;
+}
+.uvxls-object-resize::after {
+  content: ""; width: 7px; height: 7px;
+  border-right: 1px solid currentColor; border-bottom: 1px solid currentColor;
+}
+.uvxls-object:not(:hover):not(:focus-within):not(.uvxls-object-selected) :is(.uvxls-object-tools,.uvxls-object-resize) {
+  opacity: 0; pointer-events: none;
+}
+.uvxls-object-resize:hover:not(:disabled) { background: var(--uvxls-accent); }
+.uvxls-cell-editor {
+  z-index: 5; border: 2px solid var(--uvxls-accent); border-radius: 0; outline: none;
+  min-height: 0; padding: 1px 5px; font-size: calc(13px * var(--uvxls-zoom)) !important; resize: none;
+}
+.uvxls-fill-handle { z-index: 5; border: 1px solid var(--uvxls-surface); background: var(--uvxls-accent); cursor: crosshair; }
+.uvxls-filter-trigger {
+  z-index: 2; min-height: 0; border-radius: 4px;
+  padding: 0 !important; color: var(--uvxls-muted); background: var(--uvxls-raised);
+}
+.uvxls-filter-trigger.uvxls-pin-x, .uvxls-filter-trigger.uvxls-pin-y { z-index: 5; }
+.uvxls-filter-trigger svg { width: 13px; height: 13px; }
+.uvxls-tabs {
+  flex: none; display: flex; align-items: center; gap: 4px; padding: 4px 10px;
+  min-height: 31px; border-top: 1px solid var(--uvxls-edge); background: var(--uvxls-raised);
+}
+.uvxls-tab-list { display: flex; min-width: 0; gap: 4px; overflow-x: auto; }
+.uvxls-tab, .uvxls-add-sheet { min-height: 28px; color: var(--uvxls-muted); }
+.uvxls-tab[aria-selected="true"] {
+  color: var(--uvxls-accent); background: var(--uvxls-surface); border-color: var(--uvxls-edge);
+  box-shadow: inset 0 -2px var(--uvxls-accent); font-weight: 650;
+}
+.uvxls-popover, .uvxls-search {
+  position: absolute; z-index: 15; display: grid; box-sizing: border-box; gap: 7px;
+  padding: 11px; border-radius: 10px; border: 1px solid var(--uvxls-edge);
+  background: color-mix(in srgb, var(--uvxls-surface) 94%, transparent);
+  box-shadow: var(--uvxls-shadow); backdrop-filter: blur(15px);
+}
+.uvxls-popover {
+  left: min(var(--uvxls-pop-x), max(8px, calc(100% - 318px)));
+  top: min(var(--uvxls-pop-y), max(8px, calc(100% - min(340px, 92%))));
+  width: min(310px, calc(100% - 16px)); max-height: calc(100% - 16px); overflow: auto;
+  outline: none;
+}
+.uvxls-popover-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 650; }
+.uvxls-popover .uvxls-menu-item { justify-content: flex-start; text-align: left; min-height: 26px; }
+.uvxls-panel-controls { display: grid; gap: 7px; }
+.uvxls-panel-line { display: flex; align-items: center; gap: 6px; }
+.uvxls-swatches { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.uvxls-button.uvxls-swatch { min-height: 28px; border: 1px solid var(--uvxls-edge); }
+.uvxls-button.uvxls-swatch:hover { outline: 2px solid var(--uvxls-accent); }
+.uvxls-legend, .uvxls-filter-values { display: grid; max-height: 150px; overflow-y: auto; }
+.uvxls-legend-item, .uvxls-check-row { display: flex; align-items: center; min-width: 0; gap: 6px; padding: 3px 4px; }
+.uvxls-legend-swatch { width: 13px; height: 13px; flex: none; border: 1px solid var(--uvxls-edge); border-radius: 3px; }
+.uvxls-check { accent-color: var(--uvxls-accent); }
+.uvxls-legend-label, .uvxls-check-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.uvxls-value-count { margin-left: auto; color: var(--uvxls-muted); font-variant-numeric: tabular-nums; }
+.uvxls-hint { color: var(--uvxls-muted); margin: 3px 4px; }
+.uvxls-danger { color: var(--uv-danger, #c24142); }
+.uvxls-search { top: 96px; right: 12px; max-width: calc(100% - 24px); }
+.uvxls-search-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.uvxls-search-line .uvxls-field { flex: 1; }
+.uvxls-search-count { min-width: 42px; text-align: center; color: var(--uvxls-muted); font-variant-numeric: tabular-nums; }
+.uvxls-print { display: none; }
+@media print {
+  html:has(.uvxls-print), body:has(> .uvxls-print) { height: auto !important; overflow: visible !important; }
+  body:has(> .uvxls-print) > :not(.uvxls-print) { display: none !important; }
+  .uvxls-print {
+    position: static !important; display: block; color: #111; background: white; overflow: visible;
+    font: 10pt/1.25 "Segoe UI", sans-serif; print-color-adjust: exact;
+  }
+  .uvxls-print-title { margin: 0 0 8pt; font-size: 16pt; }
+  .uvxls-print-table { border-collapse: collapse; width: 100%; }
+  .uvxls-print-cell { border: 0.5pt solid #9faab8; padding: 2pt 4pt; text-align: left; white-space: pre-wrap; }
+  .uvxls-print-row { break-inside: avoid; }
+  .uvxls-print th { background: #e9eef5; }
+}

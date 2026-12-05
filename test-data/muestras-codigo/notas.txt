@@ -1,0 +1,63 @@
+Notas de trabajo — Visor Universal
+Fecha: 05/12/2026
+Autor: Equipo de producto
+Versión del documento: 1.0.0
+
+Objetivo de la reunión
+Revisar el estado de los plugins y preparar la demostración de diciembre.
+
+Asistentes
+- Ana García (Producto)
+- Luis Fernández (Desarrollo)
+- Marta Sánchez (Calidad)
+- Pablo Molina (Soporte)
+
+Puntos tratados
+1. Visor Universal abre documentos sin conexión.
+2. El plugin de PDF ya permite buscar, imprimir y guardar cambios.
+3. El plugin de Markdown renderiza tablas, tareas, KaTeX y Mermaid.
+4. El plugin de Excel necesita probar el coloreado por grupos.
+5. La vista previa HTML debe funcionar en escritorio y en móvil.
+
+Visor Universal abre documentos sin conexión.
+
+Acuerdos
+- Mantener el atajo Ctrl+O para abrir archivos.
+- Revisar los acentos: áéíóú ÁÉÍÓÚ ñÑ üÜ ¿¡
+- Documentar los atajos Ctrl+S, Ctrl+F, Ctrl+G y Ctrl+Shift+P.
+- Probar la búsqueda con expresiones regulares: ^Visor.*conexión\.$
+- Confirmar que la tabla de compatibilidad se adapta a 390 px de ancho.
+
+Visor Universal abre documentos sin conexión.
+
+Tareas pendientes
+TODO: revisar la búsqueda con expresiones regulares.
+TODO: comprobar que las líneas duplicadas se pueden eliminar.
+TODO: ordenar esta lista alfabéticamente antes de publicarla.
+HECHO: validar el JSON minificado con Pretty Print.
+HECHO: comprobar que el XML conserva atributos y CDATA.
+PENDIENTE: probar el YAML con comentarios y variables.
+PENDIENTE: revisar la tabla de la página de inicio en móvil.
+
+Contactos
+soporte@visoruniversal.example
+devops@visoruniversal.example
+ventas@visoruniversal.example
+
+Datos de referencia
+Pedido: UV-2026-0042
+Importe: 1.234,56 €
+Porcentaje de avance: 78,5 %
+Ruta de prueba: C:\Documentos\visor-universal\test-data\muestras-codigo
+Fecha límite: 12/12/2026
+Commit de referencia: a1b2c3d4e5f6
+
+Visor Universal abre documentos sin conexión.
+
+Observaciones
+La línea anterior está repetida a propósito para probar búsqueda, conteo y eliminación de duplicados.
+También conviene probar el reemplazo de «documentos» por «archivos» sin afectar a otras palabras.
+No borrar las notas al pie: son parte de la documentación de la demostración.
+
+Firma
+Equipo Visor Universal — 05/12/2026

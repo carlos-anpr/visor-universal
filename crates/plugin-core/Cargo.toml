@@ -1,0 +1,17 @@
+[package]
+name = "plugin-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Manifiestos, registro, instalador .uvplugin y backend JSON-RPC de Visor Universal"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+zip.workspace = true
+dirs.workspace = true
+tempfile.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

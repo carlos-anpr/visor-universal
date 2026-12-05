@@ -1,0 +1,169 @@
+// Sin consola en release en Windows.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod clipboard;
+mod commands;
+mod fsio;
+mod protocol;
+mod state;
+
+use std::path::PathBuf;
+use std::sync::atomic::Ordering;
+
+use plugin_core::PluginRegistry;
+use state::AppCtx;
+
+fn main() {
+    let data_dir = plugin_core::default_data_dir();
+    let launch_args = collect_launch_args();
+
+    let mut builder = tauri::Builder::default();
+    // Instancia única (debe ser el primer plugin). Se omite con `--new-window`
+    // y cuando hay `UV_DATA_DIR` (tests/E2E/portátil) para no bloquear esas ejecuciones.
+    if single_instance_enabled() {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
+            on_second_instance(app, argv, cwd);
+        }));
+    }
+    builder
+        .plugin(tauri_plugin_dialog::init())
+        .register_uri_scheme_protocol("uvplugin", protocol::handle)
+        .setup(move |app| {
+            use tauri::Manager;
+            let registry = PluginRegistry::new(&data_dir)?;
+            match registry.ensure_bundled_plugins(&bundled_search_dirs()) {
+                Ok(ids) if !ids.is_empty() => eprintln!("[visor] plugins integrados instalados: {ids:?}"),
+                Ok(_) => {}
+                Err(e) => eprintln!("[visor] error instalando plugins integrados: {e}"),
+            }
+            app.manage(AppCtx::new(registry, launch_args.clone()));
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                use tauri::{Emitter, Manager};
+                if window.label() != "main" {
+                    return;
+                }
+                // Si la UI no arrancó todavía (o falló el setup) se cierra sin preguntar.
+                if let Some(ctx) = window.try_state::<AppCtx>() {
+                    if ctx.ui_ready.load(Ordering::Relaxed) && !ctx.allow_close.load(Ordering::Relaxed) {
+                        api.prevent_close();
+                        let _ = window.emit("visor://close-requested", ());
+                    }
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::open_file_dialog,
+            commands::save_file_dialog,
+            commands::open_plugin_package_dialog,
+            commands::open_plugin_folder_dialog,
+            commands::read_file_bytes,
+            commands::write_file_base64,
+            commands::get_file_metadata,
+            commands::list_plugins,
+            commands::resolve_plugin_for_path,
+            commands::install_plugin_package,
+            commands::install_plugin_dir,
+            commands::uninstall_plugin,
+            commands::set_plugin_enabled,
+            commands::invoke_plugin_backend,
+            commands::get_app_state,
+            commands::save_app_state,
+            commands::get_launch_args,
+            commands::set_window_theme,
+            commands::list_sibling_files,
+            commands::create_new_document,
+            commands::copy_image_to_clipboard,
+            commands::confirm_close_window,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error al iniciar Visor Universal");
+}
+
+/// Rutas donde buscar plugins integrados (por orden de prioridad).
+fn bundled_search_dirs() -> Vec<PathBuf> {
+    let mut v = Vec::new();
+    if let Some(exe_dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(PathBuf::from)) {
+        v.push(exe_dir.join("bundled-plugins"));
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        v.push(cwd.join("plugins").join("visor-pdf").join("dist"));
+        // `cargo tauri dev` / `cargo run` se ejecutan desde src-tauri/
+        v.push(cwd.join("..").join("plugins").join("visor-pdf").join("dist"));
+    }
+    v.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("plugins").join("visor-pdf").join("dist"));
+    if let Ok(cwd) = std::env::current_dir() {
+        v.push(cwd.join("dist-plugins"));
+    }
+    v
+}
+
+const NEW_WINDOW_FLAG: &str = "--new-window";
+
+fn single_instance_enabled() -> bool {
+    let new_window = std::env::args_os().skip(1).any(|a| a == NEW_WINDOW_FLAG);
+    let custom_data = std::env::var_os("UV_DATA_DIR").is_some_and(|v| !v.is_empty());
+    !new_window && !custom_data
+}
+
+/// Segunda instancia lanzada (p. ej. «Abrir con» desde el Explorador): traer la
+/// ventana principal al frente y pedir a la UI que abra los archivos recibidos.
+fn on_second_instance(app: &tauri::AppHandle, argv: Vec<String>, cwd: String) {
+    use tauri::{Emitter, Manager};
+    let paths = files_from_argv(&argv, std::path::Path::new(&cwd));
+    if let Some(w) = app.get_webview_window("main") {
+        if w.is_minimized().unwrap_or(false) {
+            let _ = w.unminimize();
+        }
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+    if let Err(e) = app.emit("visor://open-files", &paths) {
+        eprintln!("[visor] no se pudo emitir visor://open-files: {e}");
+    }
+}
+
+/// Archivos existentes de un `argv` completo (el primero es el ejecutable); las rutas
+/// relativas se resuelven respecto a `cwd` de la instancia que las recibió.
+fn files_from_argv(argv: &[String], cwd: &std::path::Path) -> Vec<String> {
+    argv.iter()
+        .skip(1)
+        .filter(|a| !a.starts_with("--"))
+        .map(PathBuf::from)
+        .map(|p| if p.is_absolute() { p } else { cwd.join(p) })
+        .filter(|p| p.is_file())
+        .map(|p| std::path::absolute(&p).unwrap_or(p))
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect()
+}
+
+/// Archivos existentes pasados por línea de comandos (rutas absolutas).
+fn collect_launch_args() -> Vec<String> {
+    std::env::args_os()
+        .skip(1)
+        .map(PathBuf::from)
+        .filter(|p| p.is_file())
+        .map(|p| std::path::absolute(&p).unwrap_or(p))
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn argv_de_segunda_instancia() {
+        let t = tempfile::tempdir().unwrap();
+        std::fs::write(t.path().join("a.png"), b"x").unwrap();
+        std::fs::create_dir(t.path().join("sub")).unwrap();
+        std::fs::write(t.path().join("sub").join("b.md"), b"x").unwrap();
+        let abs = t.path().join("sub").join("b.md").to_string_lossy().into_owned();
+        let argv: Vec<String> = ["visor-universal.exe", "a.png", "--new-window", &abs, "no-existe.txt", "sub"]
+            .iter().map(|s| s.to_string()).collect();
+        let got = files_from_argv(&argv, t.path());
+        assert_eq!(got, vec![t.path().join("a.png").to_string_lossy().into_owned(), abs]);
+    }
+}

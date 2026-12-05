@@ -1,0 +1,16 @@
+{
+  "name": "visor-universal-ui",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Shell de usuario de Visor Universal (Tauri v2 + TypeScript + esbuild)",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "watch": "node scripts/build.mjs --watch",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "typescript": "^5.7.0"
+  }
+}

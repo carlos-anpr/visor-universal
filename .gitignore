@@ -1,0 +1,31 @@
+# --- Compilación ---
+target/
+**/node_modules/
+
+# --- Registros y temporales ---
+logs/
+*.log
+*.uvtmp
+*.tmp
+*.uvplugin.tmp
+
+# --- Coordinación interna de agentes ---
+.tasks/
+
+# --- Salidas de compilación de los plugins (se publican empaquetados en dist-plugins/) ---
+plugins/*/dist/
+# Paquetes sueltos generados dentro de cada plugin (los oficiales viven en dist-plugins/)
+plugins/*/*.uvplugin
+
+# --- Sistema ---
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Secretos ---
+.env*
+*.key
+*.pem
+
+# Se versionan a propósito: dist-plugins/*.uvplugin (los 7 plugins oficiales)
+# y ui/dist/ (shell compilado) para poder compilar el host sin Node.

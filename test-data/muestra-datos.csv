@@ -1,0 +1,121 @@
+﻿ID;Fecha;Departamento;Categoría;Producto;Ciudad;Unidades;Precio unitario (€);Total (€);Estado
+UV-001;02/01/2026;Comercial;Hardware;Teclado mecánico;Madrid;1;19,90;19,90;Pagado
+UV-002;03/01/2026;Operaciones;Consultoría;Silla ergonómica;Sevilla;14;24,40;341,60;Cancelado
+UV-003;04/01/2026;Logística;Formación;Mantenimiento trimestral;Zaragoza;27;28,90;780,30;Pendiente
+UV-004;05/01/2026;Marketing;Software;Servicio de backup;Barcelona;40;32,95;1318,00;Reembolsado
+UV-005;06/01/2026;Finanzas;Licencias;Soporte premium;Bilbao;5;37,45;187,25;Enviado
+UV-006;07/01/2026;Atención al Cliente;Servicios;Impresora láser;Granada;18;41,95;755,10;Pagado
+UV-007;08/01/2026;Tecnología;Soporte;Proyector portátil;Valencia;31;46,00;1426,00;Cancelado
+UV-008;09/01/2026;Recursos Humanos;Infraestructura;Monitor 27 pulgadas, IPS;Málaga;44;50,50;2222,00;Pendiente
+UV-009;10/01/2026;Comercial;Hardware;Cámara web Full HD;Madrid;9;55,00;495,00;Reembolsado
+UV-010;11/01/2026;Operaciones;Consultoría;Router WiFi 6;Sevilla;22;59,05;1299,10;Enviado
+UV-011;12/01/2026;Logística;Formación;Panel interactivo;Zaragoza;35;63,55;2224,25;Pagado
+UV-012;13/01/2026;Marketing;Software;Servidor edge;Barcelona;48;68,05;3266,40;Cancelado
+UV-013;14/01/2026;Finanzas;Licencias;Tablet creativa;Bilbao;13;72,10;937,30;Pendiente
+UV-014;15/01/2026;Atención al Cliente;Servicios;Micrófono USB;Granada;26;76,60;1991,60;Reembolsado
+UV-015;16/01/2026;Tecnología;Soporte;Licencia Visor Pro;Valencia;39;81,10;3162,90;Enviado
+UV-016;17/01/2026;Recursos Humanos;Infraestructura;"Auditoría integral; seguridad";Málaga;4;85,15;340,60;Pagado
+UV-017;18/01/2026;Comercial;Hardware;Taller de datos;Madrid;17;89,65;1524,05;Cancelado
+UV-018;19/01/2026;Operaciones;Consultoría;Maletín de transporte;Sevilla;30;94,15;2824,50;Pendiente
+UV-019;20/01/2026;Logística;Formación;Formación avanzada;Zaragoza;43;98,20;4222,60;Reembolsado
+UV-020;21/01/2026;Marketing;Software;Curso de accesibilidad;Barcelona;8;102,70;821,60;Enviado
+UV-021;22/01/2026;Finanzas;Licencias;Licencia Markdown;Bilbao;21;107,20;2251,20;Pagado
+UV-022;23/01/2026;Atención al Cliente;Servicios;Diseño web;Granada;34;111,25;3782,50;Cancelado
+UV-023;24/01/2026;Tecnología;Soporte;Consultoría de migración;Valencia;47;115,75;5440,25;Pendiente
+UV-024;25/01/2026;Recursos Humanos;Infraestructura;Suscripción anual;Málaga;12;120,25;1443,00;Reembolsado
+UV-025;26/01/2026;Comercial;Hardware;Disco SSD 2 TB;Madrid;25;124,30;3107,50;Enviado
+UV-026;27/01/2026;Operaciones;Consultoría;Teclado mecánico;Sevilla;38;128,80;4894,40;Pagado
+UV-027;28/01/2026;Logística;Formación;Silla ergonómica;Zaragoza;3;133,30;399,90;Cancelado
+UV-028;29/01/2026;Marketing;Software;Mantenimiento trimestral;Barcelona;16;137,35;2197,60;Pendiente
+UV-029;30/01/2026;Finanzas;Licencias;Servicio de backup;Bilbao;29;141,85;4113,65;Reembolsado
+UV-030;31/01/2026;Atención al Cliente;Servicios;Soporte premium;Granada;42;146,35;6146,70;Enviado
+UV-031;01/02/2026;Tecnología;Soporte;Impresora láser;Valencia;7;150,40;1052,80;Pagado
+UV-032;02/02/2026;Recursos Humanos;Infraestructura;Proyector portátil;Málaga;20;154,90;3098,00;Cancelado
+UV-033;03/02/2026;Comercial;Hardware;Monitor 27 pulgadas, IPS;Madrid;33;159,40;5260,20;Pendiente
+UV-034;04/02/2026;Operaciones;Consultoría;Cámara web Full HD;Sevilla;46;163,45;7518,70;Reembolsado
+UV-035;05/02/2026;Logística;Formación;Router WiFi 6;Zaragoza;11;167,95;1847,45;Enviado
+UV-036;06/02/2026;Marketing;Software;Panel interactivo;Barcelona;24;172,45;4138,80;Pagado
+UV-037;07/02/2026;Finanzas;Licencias;Servidor edge;Bilbao;37;176,50;6530,50;Cancelado
+UV-038;08/02/2026;Atención al Cliente;Servicios;Tablet creativa;Granada;2;20,05;40,10;Pendiente
+UV-039;09/02/2026;Tecnología;Soporte;Micrófono USB;Valencia;15;24,55;368,25;Reembolsado
+UV-040;10/02/2026;Recursos Humanos;Infraestructura;Licencia Visor Pro;Málaga;28;28,60;800,80;Enviado
+UV-041;11/02/2026;Comercial;Hardware;"Auditoría integral; seguridad";Madrid;41;33,10;1357,10;Pagado
+UV-042;12/02/2026;Operaciones;Consultoría;Taller de datos;Sevilla;6;37,60;225,60;Cancelado
+UV-043;13/02/2026;Logística;Formación;Maletín de transporte;Zaragoza;19;41,65;791,35;Pendiente
+UV-044;14/02/2026;Marketing;Software;Formación avanzada;Barcelona;32;46,15;1476,80;Reembolsado
+UV-045;15/02/2026;Finanzas;Licencias;Curso de accesibilidad;Bilbao;45;50,65;2279,25;Enviado
+UV-046;16/02/2026;Atención al Cliente;Servicios;Licencia Markdown;Granada;10;54,70;547,00;Pagado
+UV-047;17/02/2026;Tecnología;Soporte;Diseño web;Valencia;23;59,20;1361,60;Cancelado
+UV-048;18/02/2026;Recursos Humanos;Infraestructura;Consultoría de migración;Málaga;36;63,70;2293,20;Pendiente
+UV-049;19/02/2026;Comercial;Hardware;Suscripción anual;Madrid;1;67,75;67,75;Reembolsado
+UV-050;20/02/2026;Operaciones;Consultoría;Disco SSD 2 TB;Sevilla;14;72,25;1011,50;Enviado
+UV-051;21/02/2026;Logística;Formación;Teclado mecánico;Zaragoza;27;76,75;2072,25;Pagado
+UV-052;22/02/2026;Marketing;Software;Silla ergonómica;Barcelona;40;80,80;3232,00;Cancelado
+UV-053;23/02/2026;Finanzas;Licencias;Mantenimiento trimestral;Bilbao;5;85,30;426,50;Pendiente
+UV-054;24/02/2026;Atención al Cliente;Servicios;Servicio de backup;Granada;18;89,80;1616,40;Reembolsado
+UV-055;25/02/2026;Tecnología;Soporte;Soporte premium;Valencia;31;93,85;2909,35;Enviado
+UV-056;26/02/2026;Recursos Humanos;Infraestructura;Impresora láser;Málaga;44;98,35;4327,40;Pagado
+UV-057;27/02/2026;Comercial;Hardware;Proyector portátil;Madrid;9;102,85;925,65;Cancelado
+UV-058;28/02/2026;Operaciones;Consultoría;Monitor 27 pulgadas, IPS;Sevilla;22;106,90;2351,80;Pendiente
+UV-059;01/03/2026;Logística;Formación;Cámara web Full HD;Zaragoza;35;111,40;3899,00;Reembolsado
+UV-060;02/03/2026;Marketing;Software;Router WiFi 6;Barcelona;48;115,90;5563,20;Enviado
+UV-061;03/03/2026;Finanzas;Licencias;Panel interactivo;Bilbao;13;119,95;1559,35;Pagado
+UV-062;04/03/2026;Atención al Cliente;Servicios;Servidor edge;Granada;26;124,45;3235,70;Cancelado
+UV-063;05/03/2026;Tecnología;Soporte;Tablet creativa;Valencia;39;128,95;5029,05;Pendiente
+UV-064;06/03/2026;Recursos Humanos;Infraestructura;Micrófono USB;Málaga;4;133,00;532,00;Reembolsado
+UV-065;07/03/2026;Comercial;Hardware;Licencia Visor Pro;Madrid;17;137,50;2337,50;Enviado
+UV-066;08/03/2026;Operaciones;Consultoría;"Auditoría integral; seguridad";Sevilla;30;142,00;4260,00;Pagado
+UV-067;09/03/2026;Logística;Formación;Taller de datos;Zaragoza;43;146,05;6280,15;Cancelado
+UV-068;10/03/2026;Marketing;Software;Maletín de transporte;Barcelona;8;150,55;1204,40;Pendiente
+UV-069;11/03/2026;Finanzas;Licencias;Formación avanzada;Bilbao;21;155,05;3256,05;Reembolsado
+UV-070;12/03/2026;Atención al Cliente;Servicios;Curso de accesibilidad;Granada;34;159,10;5409,40;Enviado
+UV-071;13/03/2026;Tecnología;Soporte;Licencia Markdown;Valencia;47;163,60;7689,20;Pagado
+UV-072;14/03/2026;Recursos Humanos;Infraestructura;Diseño web;Málaga;12;168,10;2017,20;Cancelado
+UV-073;15/03/2026;Comercial;Hardware;Consultoría de migración;Madrid;25;172,15;4303,75;Pendiente
+UV-074;16/03/2026;Operaciones;Consultoría;Suscripción anual;Sevilla;38;176,65;6712,70;Reembolsado
+UV-075;17/03/2026;Logística;Formación;Disco SSD 2 TB;Zaragoza;3;20,20;60,60;Enviado
+UV-076;18/03/2026;Marketing;Software;Teclado mecánico;Barcelona;16;24,25;388,00;Pagado
+UV-077;19/03/2026;Finanzas;Licencias;Silla ergonómica;Bilbao;29;28,75;833,75;Cancelado
+UV-078;20/03/2026;Atención al Cliente;Servicios;Mantenimiento trimestral;Granada;42;33,25;1396,50;Pendiente
+UV-079;21/03/2026;Tecnología;Soporte;Servicio de backup;Valencia;7;37,30;261,10;Reembolsado
+UV-080;22/03/2026;Recursos Humanos;Infraestructura;Soporte premium;Málaga;20;41,80;836,00;Enviado
+UV-081;23/03/2026;Comercial;Hardware;Impresora láser;Madrid;33;46,30;1527,90;Pagado
+UV-082;24/03/2026;Operaciones;Consultoría;Proyector portátil;Sevilla;46;50,35;2316,10;Cancelado
+UV-083;25/03/2026;Logística;Formación;Monitor 27 pulgadas, IPS;Zaragoza;11;54,85;603,35;Pendiente
+UV-084;26/03/2026;Marketing;Software;Cámara web Full HD;Barcelona;24;59,35;1424,40;Reembolsado
+UV-085;27/03/2026;Finanzas;Licencias;Router WiFi 6;Bilbao;37;63,40;2345,80;Enviado
+UV-086;28/03/2026;Atención al Cliente;Servicios;Panel interactivo;Granada;2;67,90;135,80;Pagado
+UV-087;29/03/2026;Tecnología;Soporte;Servidor edge;Valencia;15;72,40;1086,00;Cancelado
+UV-088;30/03/2026;Recursos Humanos;Infraestructura;Tablet creativa;Málaga;28;76,45;2140,60;Pendiente
+UV-089;31/03/2026;Comercial;Hardware;Micrófono USB;Madrid;41;80,95;3318,95;Reembolsado
+UV-090;01/04/2026;Operaciones;Consultoría;Licencia Visor Pro;Sevilla;6;85,45;512,70;Enviado
+UV-091;02/04/2026;Logística;Formación;"Auditoría integral; seguridad";Zaragoza;19;89,50;1700,50;Pagado
+UV-092;03/04/2026;Marketing;Software;Taller de datos;Barcelona;32;94,00;3008,00;Cancelado
+UV-093;04/04/2026;Finanzas;Licencias;Maletín de transporte;Bilbao;45;98,50;4432,50;Pendiente
+UV-094;05/04/2026;Atención al Cliente;Servicios;Formación avanzada;Granada;10;102,55;1025,50;Reembolsado
+UV-095;06/04/2026;Tecnología;Soporte;Curso de accesibilidad;Valencia;23;107,05;2462,15;Enviado
+UV-096;07/04/2026;Recursos Humanos;Infraestructura;Licencia Markdown;Málaga;36;111,55;4015,80;Pagado
+UV-097;08/04/2026;Comercial;Hardware;Diseño web;Madrid;1;115,60;115,60;Cancelado
+UV-098;09/04/2026;Operaciones;Consultoría;Consultoría de migración;Sevilla;14;120,10;1681,40;Pendiente
+UV-099;10/04/2026;Logística;Formación;Suscripción anual;Zaragoza;27;124,60;3364,20;Reembolsado
+UV-100;11/04/2026;Marketing;Software;Disco SSD 2 TB;Barcelona;40;128,65;5146,00;Enviado
+UV-101;12/04/2026;Finanzas;Licencias;Teclado mecánico;Bilbao;5;133,15;665,75;Pagado
+UV-102;13/04/2026;Atención al Cliente;Servicios;Silla ergonómica;Granada;18;137,65;2477,70;Cancelado
+UV-103;14/04/2026;Tecnología;Soporte;Mantenimiento trimestral;Valencia;31;141,70;4392,70;Pendiente
+UV-104;15/04/2026;Recursos Humanos;Infraestructura;Servicio de backup;Málaga;44;146,20;6432,80;Reembolsado
+UV-105;16/04/2026;Comercial;Hardware;Soporte premium;Madrid;9;150,70;1356,30;Enviado
+UV-106;17/04/2026;Operaciones;Consultoría;Impresora láser;Sevilla;22;154,75;3404,50;Pagado
+UV-107;18/04/2026;Logística;Formación;Proyector portátil;Zaragoza;35;159,25;5573,75;Cancelado
+UV-108;19/04/2026;Marketing;Software;Monitor 27 pulgadas, IPS;Barcelona;48;163,75;7860,00;Pendiente
+UV-109;20/04/2026;Finanzas;Licencias;Cámara web Full HD;Bilbao;13;167,80;2181,40;Reembolsado
+UV-110;21/04/2026;Atención al Cliente;Servicios;Router WiFi 6;Granada;26;172,30;4479,80;Enviado
+UV-111;22/04/2026;Tecnología;Soporte;Panel interactivo;Valencia;39;176,80;6895,20;Pagado
+UV-112;23/04/2026;Recursos Humanos;Infraestructura;Servidor edge;Málaga;4;19,90;79,60;Cancelado
+UV-113;24/04/2026;Comercial;Hardware;Tablet creativa;Madrid;17;24,40;414,80;Pendiente
+UV-114;25/04/2026;Operaciones;Consultoría;Micrófono USB;Sevilla;30;28,90;867,00;Reembolsado
+UV-115;26/04/2026;Logística;Formación;Licencia Visor Pro;Zaragoza;43;32,95;1416,85;Enviado
+UV-116;27/04/2026;Marketing;Software;"Auditoría integral; seguridad";Barcelona;8;37,45;299,60;Pagado
+UV-117;28/04/2026;Finanzas;Licencias;Taller de datos;Bilbao;21;41,95;880,95;Cancelado
+UV-118;29/04/2026;Atención al Cliente;Servicios;Maletín de transporte;Granada;34;46,00;1564,00;Pendiente
+UV-119;30/04/2026;Tecnología;Soporte;Formación avanzada;Valencia;47;50,50;2373,50;Reembolsado
+UV-120;01/05/2026;Recursos Humanos;Infraestructura;Curso de accesibilidad;Málaga;12;55,00;660,00;Enviado

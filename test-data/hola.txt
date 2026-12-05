@@ -1,0 +1,14 @@
+¡Hola, Visor Universal!
+
+Este archivo de texto sirve para probar el plugin dummy «Visor TXT (Prueba)».
+
+Pasos sugeridos:
+1. Empaqueta el plugin con uv-pack (test-data/dummy-txt-plugin).
+2. Instálalo desde el Gestor de Plugins de la aplicación.
+3. Abre este archivo «hola.txt» y comprueba que aparece en el editor.
+4. Modifica cualquier línea y guarda con Ctrl+S.
+
+Caracteres especiales para probar la codificación UTF-8:
+  á é í ó ú ü ñ Ñ ¿ ¡ € — «comillas» · 100 %
+
+Si puedes leer esto sin caracteres raros, la instalación en caliente funciona.
