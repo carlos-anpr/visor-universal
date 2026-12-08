@@ -3,8 +3,10 @@ import type {
   FileMeta,
   InstalledPluginInfo,
   PluginManifest,
+  TabGroup,
   ThemeMode
 } from './types.js';
+import { isTabGroupColor } from './tab-groups.js';
 import { baseName, extensionOf, normalizeExtension } from './util.js';
 
 type RawRecord = Record<string, unknown>;
@@ -137,12 +139,14 @@ export function normalizePluginInfo(raw: unknown): InstalledPluginInfo {
     .map(normalizeExtension)
     .filter((extension) => extension.length > 0);
 
+  const rawKind = asString(manifestRecord.kind, 'viewer');
   const manifest: PluginManifest = {
     apiVersion: asString(
       manifestRecord.apiVersion,
       asString(manifestRecord.api_version, '1.0')
     ),
     id: asString(manifestRecord.id),
+    kind: rawKind === 'extension' ? 'extension' : 'viewer',
     name: asString(manifestRecord.name, asString(manifestRecord.id, 'Plugin')),
     version: asString(manifestRecord.version, '0.0.0'),
     description: asString(manifestRecord.description),
@@ -190,9 +194,30 @@ export function normalizeAppState(raw: unknown): AppState {
   const rawTheme = asString(record.theme, 'system');
   const theme: ThemeMode =
     rawTheme === 'light' || rawTheme === 'dark' || rawTheme === 'system' ? rawTheme : 'system';
+  const rawGroups = record.tabGroups ?? record.tab_groups;
+  const tabGroups: TabGroup[] = [];
+  if (Array.isArray(rawGroups)) {
+    for (const group of rawGroups) {
+      if (!isRecord(group) || typeof group.id !== 'string' || group.id.length === 0) continue;
+      tabGroups.push({
+        id: group.id,
+        title: asString(group.title),
+        color: isTabGroupColor(group.color) ? group.color : 'blue',
+        collapsed: group.collapsed === true
+      });
+    }
+  }
+  const rawMap = record.tabGroupMap ?? record.tab_group_map;
+  const tabGroupMap = isRecord(rawMap)
+    ? Object.fromEntries(
+        Object.entries(rawMap).filter((entry): entry is [string, string] => typeof entry[1] === 'string')
+      )
+    : {};
   return {
     theme,
     recentFiles: asStringArray(record.recentFiles ?? record.recent_files),
-    lastTabs: asStringArray(record.lastTabs ?? record.last_tabs)
+    lastTabs: asStringArray(record.lastTabs ?? record.last_tabs),
+    tabGroups,
+    tabGroupMap
   };
 }

@@ -5,7 +5,12 @@ use crate::error::{IoContext, PluginError, Result};
 
 pub const API_VERSION: &str = "1.0";
 pub const MANIFEST_FILE: &str = "manifest.json";
-pub const KNOWN_CAPABILITIES: &[&str] = &["read", "write", "search", "print", "export", "backend"];
+pub const KNOWN_CAPABILITIES: &[&str] = &["read", "write", "search", "print", "export", "backend", "share"];
+pub const KNOWN_KINDS: &[&str] = &["viewer", "extension"];
+
+fn default_kind() -> String {
+    "viewer".to_string()
+}
 
 /// Backend nativo opcional (`jsonrpc-stdio`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,6 +31,8 @@ fn default_protocol() -> String {
 pub struct PluginManifest {
     pub api_version: String,
     pub id: String,
+    #[serde(default = "default_kind")]
+    pub kind: String,
     pub name: String,
     pub version: String,
     #[serde(default)]
@@ -77,6 +84,17 @@ impl PluginManifest {
             )));
         }
         validate_plugin_id(&self.id)?;
+        let kind = self.kind.trim().to_ascii_lowercase();
+        if kind.is_empty() {
+            self.kind = default_kind();
+        } else if !KNOWN_KINDS.contains(&kind.as_str()) {
+            return Err(PluginError::InvalidManifest(format!(
+                "«kind» no soportado «{}» (usa viewer o extension)",
+                self.kind
+            )));
+        } else {
+            self.kind = kind;
+        }
         if self.name.trim().is_empty() {
             return Err(PluginError::InvalidManifest("«name» está vacío".into()));
         }
@@ -96,7 +114,7 @@ impl PluginManifest {
                 exts.push(n);
             }
         }
-        if exts.is_empty() {
+        if exts.is_empty() && self.kind != "extension" {
             return Err(PluginError::InvalidManifest(
                 "«extensions» debe contener al menos una extensión".into(),
             ));

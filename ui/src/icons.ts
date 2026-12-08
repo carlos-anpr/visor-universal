@@ -23,6 +23,7 @@ export type FileKind =
   | 'audio'
   | 'video'
   | 'font'
+  | 'ebook'
   | 'generic';
 
 const KIND_BY_EXTENSION: Record<string, FileKind> = {
@@ -110,7 +111,10 @@ const KIND_BY_EXTENSION: Record<string, FileKind> = {
   woff: 'font',
   woff2: 'font',
   ttf: 'font',
-  otf: 'font'
+  otf: 'font',
+  epub: 'ebook',
+  fb2: 'ebook',
+  cbz: 'ebook'
 };
 
 const FILE_GLYPHS: Record<FileKind, string> = {
@@ -152,6 +156,9 @@ const FILE_GLYPHS: Record<FileKind, string> = {
   font:
     DOC_BASE +
     '<path d="M8.7 17l2.7-6 2.7 6M9.8 14.8h3.2"/>',
+  ebook:
+    '<path d="M4.5 5.5A2.5 2.5 0 0 1 7 4h4.5v15H7a2.5 2.5 0 0 0-2.5 1.5z"/>' +
+    '<path d="M19.5 5.5A2.5 2.5 0 0 0 17 4h-4.5v15H17a2.5 2.5 0 0 1 2.5 1.5z"/>',
   generic: DOC_BASE
 };
 
@@ -222,6 +229,12 @@ export const icons = {
       '<path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/>'
   ),
   moon: svg('<path d="M20.2 14.8A8.2 8.2 0 0 1 9.2 3.8a8.5 8.5 0 1 0 11 11z"/>'),
+  devices: svg(
+    '<rect x="3" y="4.5" width="13" height="10" rx="1.6"/>' +
+      '<path d="M6.5 18h6"/>' +
+      '<rect x="14.5" y="9.5" width="6.5" height="10.5" rx="1.4" fill="var(--uv-surface, none)"/>' +
+      '<circle cx="17.75" cy="17.5" r=".6" fill="currentColor" stroke="none"/>'
+  ),
   fileUnknown: svg(
     '<path d="M7 3.5h6.5l4 4V19a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5z"/>' +
       '<path d="M13.5 3.5v4h4"/>' +

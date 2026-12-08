@@ -407,6 +407,137 @@ pub async fn list_sibling_files(path: String, extensions: Vec<String>) -> CmdRes
     blocking(move || sibling_files(Path::new(&path), &extensions)).await
 }
 
+/// Abre la carpeta física del archivo en el explorador del sistema (seleccionando el archivo si existe).
+#[tauri::command]
+pub async fn open_file_location(path: String) -> CmdResult<()> {
+    blocking(move || {
+        let trimmed = path.trim();
+        if trimmed.is_empty() {
+            return Err("Ruta de archivo vacía.".to_string());
+        }
+        let target = PathBuf::from(trimmed);
+        let abs = std::path::absolute(&target).unwrap_or(target);
+
+        let (select_file, existing_dir) = if abs.is_file() {
+            (true, abs.parent().map(Path::to_path_buf))
+        } else if abs.is_dir() {
+            (false, Some(abs.clone()))
+        } else {
+            let parent = abs.parent().filter(|p| p.is_dir()).map(Path::to_path_buf);
+            (false, parent)
+        };
+
+        let dir = existing_dir
+            .ok_or_else(|| format!("No se encontró la carpeta de «{}».", abs.display()))?;
+
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            let mut cmd = std::process::Command::new("explorer.exe");
+            if select_file {
+                let win_path = abs.to_string_lossy().replace('/', "\\");
+                cmd.raw_arg(format!("/select,\"{}\"", win_path.replace('"', "")));
+            } else {
+                let win_dir = dir.to_string_lossy().replace('/', "\\");
+                cmd.arg(win_dir);
+            }
+            cmd.spawn()
+                .map_err(|e| format!("No se pudo abrir el Explorador de archivos: {e}"))?;
+        }
+
+        #[cfg(target_os = "macos")]
+        {
+            let mut cmd = std::process::Command::new("open");
+            if select_file {
+                cmd.arg("-R").arg(&abs);
+            } else {
+                cmd.arg(&dir);
+            }
+            cmd.spawn()
+                .map_err(|e| format!("No se pudo abrir Finder: {e}"))?;
+        }
+
+        #[cfg(all(unix, not(target_os = "macos")))]
+        {
+            let _ = select_file;
+            std::process::Command::new("xdg-open")
+                .arg(&dir)
+                .spawn()
+                .map_err(|e| format!("No se pudo abrir el gestor de archivos: {e}"))?;
+        }
+
+        Ok(())
+    })
+    .await
+}
+
+/* ------------------------------------------------------------------ */
+/* Compartición LAN bajo demanda (plugin `visor-share`)                */
+/* ------------------------------------------------------------------ */
+
+#[tauri::command]
+pub async fn share_get_status(app: AppHandle) -> CmdResult<crate::share::ShareStatus> {
+    blocking(move || app.state::<AppCtx>().share.get_status()).await
+}
+
+#[tauri::command]
+pub async fn share_start_pairing(app: AppHandle) -> CmdResult<crate::share::ShareStatus> {
+    blocking(move || app.state::<AppCtx>().share.start_pairing()).await
+}
+
+#[tauri::command]
+pub async fn share_stop_server(app: AppHandle) -> CmdResult<crate::share::ShareStatus> {
+    blocking(move || app.state::<AppCtx>().share.stop_server()).await
+}
+
+#[tauri::command]
+pub async fn share_send_file(
+    app: AppHandle,
+    device_id: String,
+    file_path: String,
+) -> CmdResult<crate::share::ShareSendResult> {
+    blocking(move || app.state::<AppCtx>().share.send_file(&device_id, &file_path)).await
+}
+
+#[tauri::command]
+pub async fn share_send_note(
+    app: AppHandle,
+    device_id: Option<String>,
+    text: String,
+) -> CmdResult<crate::share::SharedNote> {
+    blocking(move || app.state::<AppCtx>().share.send_note(device_id, text)).await
+}
+
+#[tauri::command]
+pub async fn share_get_notes(app: AppHandle) -> CmdResult<Vec<crate::share::SharedNote>> {
+    blocking(move || app.state::<AppCtx>().share.get_notes()).await
+}
+
+#[tauri::command]
+pub async fn share_quick_qr(
+    app: AppHandle,
+    file_path: String,
+) -> CmdResult<crate::share::QuickQrResult> {
+    blocking(move || app.state::<AppCtx>().share.create_quick_qr(&file_path)).await
+}
+
+#[tauri::command]
+pub async fn share_rename_device(
+    app: AppHandle,
+    device_id: String,
+    name: String,
+) -> CmdResult<crate::share::ShareStatus> {
+    blocking(move || app.state::<AppCtx>().share.rename_device(&device_id, &name)).await
+}
+
+#[tauri::command]
+pub async fn share_remove_device(
+    app: AppHandle,
+    device_id: String,
+) -> CmdResult<crate::share::ShareStatus> {
+    blocking(move || app.state::<AppCtx>().share.remove_device(&device_id)).await
+}
+
 const HTML_TEMPLATE: &str = "<!doctype html>
 <html lang=\"es\">
 <head>

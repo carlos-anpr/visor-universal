@@ -5,6 +5,7 @@ mod clipboard;
 mod commands;
 mod fsio;
 mod protocol;
+mod share;
 mod state;
 
 use std::path::PathBuf;
@@ -36,7 +37,36 @@ fn main() {
                 Ok(_) => {}
                 Err(e) => eprintln!("[visor] error instalando plugins integrados: {e}"),
             }
-            app.manage(AppCtx::new(registry, launch_args.clone()));
+            let ctx = AppCtx::new(registry, launch_args.clone());
+            let app_handle = app.handle().clone();
+            ctx.share.set_on_change(std::sync::Arc::new(move || {
+                use tauri::Emitter;
+                let _ = app_handle.emit("visor://share-updated", ());
+            }));
+            let note_handle = app.handle().clone();
+            ctx.share.set_on_note_received(std::sync::Arc::new(move |note| {
+                use tauri::Emitter;
+                let _ = note_handle.emit("visor://share-note", note);
+                let _ = note_handle.emit("visor://share-updated", ());
+            }));
+            let recv_handle = app.handle().clone();
+            ctx.share.set_on_file_received(std::sync::Arc::new(move |path, device_name| {
+                use tauri::{Emitter, Manager};
+                let path_str = path.to_string_lossy().into_owned();
+                let _ = recv_handle.emit("visor://open-files", vec![path_str.clone()]);
+                let _ = recv_handle.emit(
+                    "visor://share-received",
+                    serde_json::json!({ "path": path_str, "deviceName": device_name }),
+                );
+                if let Some(w) = recv_handle.get_webview_window("main") {
+                    if w.is_minimized().unwrap_or(false) {
+                        let _ = w.unminimize();
+                    }
+                    let _ = w.show();
+                    let _ = w.set_focus();
+                }
+            }));
+            app.manage(ctx);
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -74,9 +104,19 @@ fn main() {
             commands::get_launch_args,
             commands::set_window_theme,
             commands::list_sibling_files,
+            commands::open_file_location,
             commands::create_new_document,
             commands::copy_image_to_clipboard,
             commands::confirm_close_window,
+            commands::share_get_status,
+            commands::share_start_pairing,
+            commands::share_stop_server,
+            commands::share_send_file,
+            commands::share_send_note,
+            commands::share_get_notes,
+            commands::share_quick_qr,
+            commands::share_rename_device,
+            commands::share_remove_device,
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar Visor Universal");
@@ -97,6 +137,7 @@ fn bundled_search_dirs() -> Vec<PathBuf> {
     if let Ok(cwd) = std::env::current_dir() {
         v.push(cwd.join("dist-plugins"));
     }
+    v.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("dist-plugins"));
     v
 }
 

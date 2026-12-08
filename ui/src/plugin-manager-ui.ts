@@ -18,7 +18,8 @@ const CAPABILITY_LABELS: Record<string, string> = {
   search: 'búsqueda',
   print: 'impresión',
   export: 'exportación',
-  backend: 'motor nativo'
+  backend: 'motor nativo',
+  share: 'compartir en red local'
 };
 
 function capabilityLabel(capability: string): string {
@@ -210,7 +211,9 @@ export class PluginManagerUI {
       ? manifest.extensions
           .map((extension) => `<span class="uv-chip">.${escapeHtml(extension)}</span>`)
           .join('')
-      : '<span class="uv-pm-noext">Sin extensiones declaradas</span>';
+      : manifest.kind === 'extension'
+        ? '<span class="uv-chip">Extensión del shell</span>'
+        : '<span class="uv-pm-noext">Sin extensiones declaradas</span>';
 
     const capabilities = manifest.capabilities.length
       ? `<span class="uv-pm-caps">${manifest.capabilities

@@ -1,0 +1,14 @@
+{
+  "apiVersion": "1.0",
+  "id": "visor-share",
+  "kind": "extension",
+  "name": "Compartir con dispositivos",
+  "version": "1.0.0",
+  "description": "Empareja móviles, tablets u otros PCs por código QR y envía documentos por red local sin instalar aplicaciones.",
+  "author": "Visor Universal",
+  "extensions": [],
+  "mimeTypes": [],
+  "entry": "plugin.js",
+  "styles": [],
+  "capabilities": ["read", "share"]
+}

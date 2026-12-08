@@ -6,6 +6,8 @@ import type {
   PluginCommand,
   PluginInstance,
   StatusItems,
+  TabGroup,
+  TabGroupColor,
   ThemeMode
 } from './types.js';
 import { fileIconSvg, fileKindClass, icons } from './icons.js';
@@ -37,6 +39,32 @@ import { notify } from './toast.js';
 import { showConfirm, showExitDialog, showSaveDiscardCancel } from './dialogs.js';
 import { renderWelcome } from './welcome.js';
 import { PluginManagerUI } from './plugin-manager-ui.js';
+import {
+  ShareDevicesUI,
+  type QuickQrInfo,
+  type ShareStatus,
+  type SharedNote
+} from './share-ui.js';
+import { CommandPaletteUI, type CommandPaletteData } from './command-palette.js';
+import {
+  addTabToGroup,
+  createGroupWithTab,
+  getGroupById,
+  getGroupTabs,
+  isTabGroupColor,
+  moveGroupBlock,
+  moveTabWithGroups,
+  pruneEmptyGroups,
+  removeTabFromGroup,
+  renameGroup,
+  restoreTabGroups,
+  serializeTabGroups,
+  setGroupCollapsed,
+  setGroupColor,
+  ungroupTabs
+} from './tab-groups.js';
+import { TabGroupUI } from './tab-group-ui.js';
+import type { GroupPopoverCallbacks, TabContextMenuCallbacks } from './tab-group-ui.js';
 
 type TabMode = 'deferred' | 'loading' | 'ready' | 'unsupported' | 'error';
 
@@ -121,6 +149,8 @@ interface Tab {
   busy?: boolean;
   loadPromise?: Promise<void>;
   deferredQuiet?: boolean;
+  /** Grupo de pestañas al que pertenece (estilo Chrome); `null` si no está agrupada. */
+  groupId?: string | null;
 }
 
 interface ShellState {
@@ -131,6 +161,10 @@ interface ShellState {
   effectiveTheme: EffectiveTheme;
   recent: string[];
   lastTabs: string[];
+  tabGroups: TabGroup[];
+  /** Grupos leídos de app-state, pendientes de aplicar al restaurar la sesión. */
+  savedTabGroups: TabGroup[];
+  savedTabGroupMap: Record<string, string>;
 }
 
 const state: ShellState = {
@@ -140,7 +174,10 @@ const state: ShellState = {
   theme: 'system',
   effectiveTheme: 'light',
   recent: [],
-  lastTabs: []
+  lastTabs: [],
+  tabGroups: [],
+  savedTabGroups: [],
+  savedTabGroupMap: {}
 };
 
 const loader = new PluginLoader();
@@ -157,6 +194,7 @@ let statusPluginEl!: HTMLElement;
 let openBtn!: HTMLButtonElement;
 let saveBtn!: HTMLButtonElement;
 let pluginsBtn!: HTMLButtonElement;
+let devicesBtn!: HTMLButtonElement;
 let pluginsBadgeEl!: HTMLElement;
 let themeToggleBtn!: HTMLButtonElement;
 let themeIconEl!: HTMLElement;
@@ -170,6 +208,15 @@ let bootScreenEl!: HTMLElement;
 let modalRootEl!: HTMLElement;
 
 let pluginManager: PluginManagerUI | null = null;
+let tabGroupUI: TabGroupUI | null = null;
+let shareDevicesUI: ShareDevicesUI | null = null;
+let commandPalette: CommandPaletteUI | null = null;
+let shareStatus: ShareStatus | null = null;
+const SHARE_PLUGIN_ID = 'visor-share';
+const GROUP_COLLAPSE_ANIM_MS = 170;
+const collapsingGroupTimers = new Map<string, number>();
+/** Hasta restaurar la sesión no se sobrescribe la caché local de grupos. */
+let tabGroupsRestored = false;
 
 let systemQuery!: MediaQueryList;
 let tabSequence = 0;
@@ -204,9 +251,13 @@ let hoverPrewarmTabId: string | null = null;
 const STORAGE_THEME = 'uv_theme';
 const STORAGE_ACTIVE_TAB = 'uv_active_tab';
 const STORAGE_TAB_COUNT = 'uv_tab_count';
+const STORAGE_TAB_GROUPS = 'uv_tab_groups';
 
 interface TabDragState {
+  /** 'tab' arrastra una pestaña; 'group' arrastra el bloque completo de un grupo. */
+  kind: 'tab' | 'group';
   tabId: string;
+  groupId: string | null;
   tabEl: HTMLElement;
   pointerId: number;
   startX: number;
@@ -214,6 +265,7 @@ interface TabDragState {
   pointerX: number;
   started: boolean;
   dropIndex: number;
+  targetGroupId: string | null;
   rafId: number;
   indicator: HTMLElement | null;
 }
@@ -272,6 +324,37 @@ function boot(): void {
   }
   updateTabsOverflow();
 
+  tabGroupUI = new TabGroupUI(modalRootEl);
+
+  shareDevicesUI = new ShareDevicesUI(modalRootEl, {
+    getStatus: () => invoke<ShareStatus>('share_get_status'),
+    startPairing: () => invoke<ShareStatus>('share_start_pairing'),
+    stopServer: () => invoke<ShareStatus>('share_stop_server'),
+    renameDevice: (deviceId, name) => invoke<ShareStatus>('share_rename_device', { deviceId, name }),
+    removeDevice: (deviceId) => invoke<ShareStatus>('share_remove_device', { deviceId }),
+    sendNote: (text, deviceId) =>
+      invoke<SharedNote>('share_send_note', { text, deviceId: deviceId ?? null }),
+    getNotes: () => invoke<SharedNote[]>('share_get_notes'),
+    notify
+  });
+
+  commandPalette = new CommandPaletteUI(modalRootEl, {
+    getData: buildCommandPaletteData,
+    onSelectTab: (tabId) => {
+      activateTab(tabId);
+      centerTabInTabs(tabId);
+    },
+    onToggleGroup: (groupId) => {
+      toggleGroupCollapsedFromUI(groupId);
+    },
+    onOpenRecent: (filePath) => {
+      void openFile(filePath);
+    },
+    onRunAction: (actionId) => {
+      runPaletteAction(actionId);
+    }
+  });
+
   pluginManager = new PluginManagerUI(modalRootEl, {
     listPlugins: () => state.plugins,
     installPackageDialog,
@@ -294,6 +377,7 @@ async function bootstrap(): Promise<void> {
   try {
     await installOpenFilesListener();
     await installCloseRequestedListener();
+    await installShareUpdatedListener();
     await loadAppState();
     await refreshPlugins({ silent: true });
     await installNativeDragAndDrop();
@@ -318,6 +402,8 @@ async function bootstrap(): Promise<void> {
 
 function finishStartup(): void {
   startupPending = false;
+  // Si la restauración falló a medias, a partir de aquí se persisten los grupos actuales.
+  tabGroupsRestored = true;
   resolveStartupDone?.();
   resolveStartupDone = null;
   updateWorkspaceVisibility();
@@ -348,6 +434,7 @@ function cacheElements(): void {
   openBtn = requireElement('uv-btn-open');
   saveBtn = requireElement('uv-btn-save');
   pluginsBtn = requireElement('uv-btn-plugins');
+  devicesBtn = requireElement('uv-btn-devices');
   pluginsBadgeEl = requireElement('uv-plugins-badge');
   themeToggleBtn = requireElement('uv-theme-toggle');
   themeIconEl = requireElement('uv-theme-icon');
@@ -392,6 +479,9 @@ function wireToolbar(): void {
   pluginsBtn.addEventListener('click', () => {
     pluginManager?.open();
   });
+  devicesBtn.addEventListener('click', () => {
+    void shareDevicesUI?.openDevices(false);
+  });
   newTabBtn.addEventListener('click', (event) => {
     event.stopPropagation();
     toggleNewDocumentMenu(newTabBtn);
@@ -415,6 +505,14 @@ function wireTabBar(): void {
       return;
     }
     const target = event.target as HTMLElement;
+    const groupHeader = target.closest<HTMLElement>('.uv-tab-group-header');
+    if (groupHeader) {
+      const groupId = groupHeader.dataset.groupId;
+      if (groupId) {
+        onGroupHeaderClick(groupId, event.detail);
+      }
+      return;
+    }
     const tabElement = target.closest<HTMLElement>('.uv-tab');
     if (!tabElement) {
       return;
@@ -443,10 +541,56 @@ function wireTabBar(): void {
     }
   });
 
+  tabsEl.addEventListener('contextmenu', (event) => {
+    const target = event.target as HTMLElement;
+    const groupHeader = target.closest<HTMLElement>('.uv-tab-group-header');
+    if (groupHeader) {
+      event.preventDefault();
+      const groupId = groupHeader.dataset.groupId;
+      if (groupId) {
+        openGroupPopoverFor(groupId);
+      }
+      return;
+    }
+    const tabElement = target.closest<HTMLElement>('.uv-tab');
+    const tabId = tabElement?.dataset.tabId;
+    if (!tabElement || !tabId) {
+      return;
+    }
+    event.preventDefault();
+    let x = event.clientX;
+    let y = event.clientY;
+    if (x === 0 && y === 0) {
+      // Abierto con teclado (tecla Menú): ancla el menú bajo la pestaña.
+      const rect = tabElement.getBoundingClientRect();
+      x = rect.left + 8;
+      y = rect.bottom;
+    }
+    openTabContextMenuFor(tabId, x, y);
+  });
+
   tabsEl.addEventListener('keydown', (event) => {
+    const headerElement = (event.target as HTMLElement).closest<HTMLElement>(
+      '.uv-tab-group-header'
+    );
+    const headerGroupId = headerElement?.dataset.groupId;
+    if (headerElement && headerGroupId) {
+      if (event.key === 'F10' && event.shiftKey) {
+        event.preventDefault();
+        openGroupPopoverFor(headerGroupId);
+      }
+      return;
+    }
+
     const tabElement = (event.target as HTMLElement).closest<HTMLElement>('.uv-tab');
     const tabId = tabElement?.dataset.tabId;
-    if (!tabId) {
+    if (!tabElement || !tabId) {
+      return;
+    }
+    if (event.key === 'F10' && event.shiftKey) {
+      event.preventDefault();
+      const rect = tabElement.getBoundingClientRect();
+      openTabContextMenuFor(tabId, rect.left + 8, rect.bottom);
       return;
     }
     if (event.key === 'Enter' || event.key === ' ') {
@@ -457,6 +601,594 @@ function wireTabBar(): void {
       void closeTab(tabId);
     }
   });
+}
+
+/* ------------------------------------------------------------------ */
+/* Grupos de pestañas (estilo Chrome)                                  */
+/* ------------------------------------------------------------------ */
+
+function findGroup(groupId: string | null | undefined): TabGroup | null {
+  return getGroupById(state.tabGroups, groupId);
+}
+
+function findGroupHeaderEl(groupId: string): HTMLElement | null {
+  return (
+    Array.from(tabsEl.querySelectorAll<HTMLElement>('.uv-tab-group-header')).find(
+      (element) => element.dataset.groupId === groupId
+    ) ?? null
+  );
+}
+
+/** Pestaña abierta más cercana fuera del grupo (primero a la derecha, luego a la izquierda). */
+function nearestTabOutsideGroup(groupId: string): Tab | null {
+  const openTabs = state.tabs.filter((tab) => !tab.closed);
+  const first = openTabs.findIndex((tab) => tab.groupId === groupId);
+  if (first < 0) {
+    return null;
+  }
+  for (let index = first; index < openTabs.length; index += 1) {
+    const tab = openTabs[index];
+    if (tab && tab.groupId !== groupId) {
+      return tab;
+    }
+  }
+  for (let index = first - 1; index >= 0; index -= 1) {
+    const tab = openTabs[index];
+    if (tab && tab.groupId !== groupId) {
+      return tab;
+    }
+  }
+  return null;
+}
+
+/**
+ * Aplica cambios de grupos: limpia grupos vacíos, cierra el popover si su
+ * grupo ha desaparecido, repinta y guarda.
+ */
+function commitTabGroupsChange(): void {
+  pruneEmptyGroups(state.tabs, state.tabGroups);
+  renderTabBar();
+  const popoverGroupId = tabGroupUI?.getOpenPopoverGroupId() ?? null;
+  if (popoverGroupId) {
+    const group = findGroup(popoverGroupId);
+    if (group) {
+      tabGroupUI?.updateGroupPopover(group);
+      tabGroupUI?.updateGroupPopoverAnchor(findGroupHeaderEl(popoverGroupId));
+    } else {
+      tabGroupUI?.closeGroupPopover();
+    }
+  }
+  saveStateSoon();
+}
+
+let groupHeaderClickTimer = 0;
+let groupHeaderClickGroupId: string | null = null;
+
+/**
+ * Clic en la cabecera: contrae/expande. El doble clic abre el editor; como el
+ * primer clic repintaría la barra (y el navegador ya no emitiría `dblclick`),
+ * el clic de ratón se retrasa un instante y se cancela si llega el segundo.
+ * Con teclado (`detail === 0`) se aplica al momento.
+ */
+function onGroupHeaderClick(groupId: string, detail: number): void {
+  const sameGroup = groupHeaderClickGroupId === groupId;
+  if (groupHeaderClickTimer && !sameGroup && groupHeaderClickGroupId) {
+    const pendingId = groupHeaderClickGroupId;
+    window.clearTimeout(groupHeaderClickTimer);
+    groupHeaderClickTimer = 0;
+    groupHeaderClickGroupId = null;
+    toggleGroupCollapsedFromUI(pendingId);
+  } else {
+    window.clearTimeout(groupHeaderClickTimer);
+    groupHeaderClickTimer = 0;
+    groupHeaderClickGroupId = null;
+  }
+
+  if (detail >= 2 && sameGroup) {
+    openGroupPopoverFor(groupId);
+    return;
+  }
+  if (detail === 0) {
+    toggleGroupCollapsedFromUI(groupId);
+    return;
+  }
+  groupHeaderClickGroupId = groupId;
+  groupHeaderClickTimer = window.setTimeout(() => {
+    groupHeaderClickTimer = 0;
+    groupHeaderClickGroupId = null;
+    toggleGroupCollapsedFromUI(groupId);
+  }, 220);
+}
+
+function prefersReducedMotion(): boolean {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+}
+
+function toggleGroupCollapsedFromUI(groupId: string): void {
+  const existingTimer = collapsingGroupTimers.get(groupId);
+  if (existingTimer !== undefined) {
+    window.clearTimeout(existingTimer);
+    collapsingGroupTimers.delete(groupId);
+  }
+
+  const currentGroup = findGroup(groupId);
+  if (!currentGroup) {
+    return;
+  }
+  const willCollapse = !currentGroup.collapsed;
+  const reduced = prefersReducedMotion();
+
+  if (willCollapse && !reduced) {
+    const memberEls = Array.from(
+      tabsEl.querySelectorAll<HTMLElement>(`.uv-tab[data-group-id="${groupId}"]:not([hidden])`)
+    );
+    if (memberEls.length > 0) {
+      for (const el of memberEls) {
+        el.classList.add('uv-tab-group-animating');
+      }
+      // Forzar reflow para que la transición parta del ancho real.
+      void tabsEl.offsetWidth;
+      for (const el of memberEls) {
+        el.classList.add('uv-tab-group-collapsing');
+      }
+      const timer = window.setTimeout(() => {
+        collapsingGroupTimers.delete(groupId);
+        applyGroupCollapseToggle(groupId, true);
+        const header = findGroupHeaderEl(groupId);
+        if (header) {
+          header.classList.add('uv-tab-group-just-collapsed');
+          window.setTimeout(() => header.classList.remove('uv-tab-group-just-collapsed'), 220);
+        }
+      }, GROUP_COLLAPSE_ANIM_MS);
+      collapsingGroupTimers.set(groupId, timer);
+      return;
+    }
+  }
+
+  applyGroupCollapseToggle(groupId, willCollapse);
+
+  if (!willCollapse && !reduced) {
+    const memberEls = Array.from(
+      tabsEl.querySelectorAll<HTMLElement>(`.uv-tab[data-group-id="${groupId}"]:not([hidden])`)
+    );
+    if (memberEls.length > 0) {
+      for (const el of memberEls) {
+        el.classList.add('uv-tab-group-entering');
+      }
+      void tabsEl.offsetWidth;
+      for (const el of memberEls) {
+        el.classList.add('uv-tab-group-animating');
+        el.classList.remove('uv-tab-group-entering');
+      }
+      window.setTimeout(() => {
+        for (const el of memberEls) {
+          el.classList.remove('uv-tab-group-animating');
+        }
+      }, GROUP_COLLAPSE_ANIM_MS + 30);
+    }
+  }
+}
+
+function applyGroupCollapseToggle(groupId: string, collapsed: boolean): void {
+  if (!setGroupCollapsed(state.tabGroups, groupId, collapsed)) {
+    return;
+  }
+  // Como Chrome: al contraer el grupo de la pestaña activa se pasa a otra
+  // pestaña visible fuera del grupo (si existe).
+  const active = activeTab();
+  if (collapsed && active?.groupId === groupId) {
+    const fallback = nearestTabOutsideGroup(groupId);
+    if (fallback) {
+      activateTab(fallback.id);
+    }
+  }
+  commitTabGroupsChange();
+}
+
+function groupPopoverCallbacks(): GroupPopoverCallbacks {
+  return {
+    onRename: (groupId, title) => {
+      if (renameGroup(state.tabGroups, groupId, title)) {
+        commitTabGroupsChange();
+      }
+    },
+    onColorChange: (groupId, color: TabGroupColor | null) => {
+      const applied = setGroupColor(
+        state.tabGroups,
+        groupId,
+        color !== null && isTabGroupColor(color) ? color : null
+      );
+      if (applied !== null) {
+        commitTabGroupsChange();
+      }
+    },
+    onToggleCollapse: (groupId) => {
+      toggleGroupCollapsedFromUI(groupId);
+    },
+    onUngroup: (groupId) => {
+      tabGroupUI?.closeGroupPopover();
+      if (ungroupTabs(state.tabs, state.tabGroups, groupId)) {
+        commitTabGroupsChange();
+      }
+    },
+    onCloseGroup: (groupId) => {
+      tabGroupUI?.closeGroupPopover();
+      void closeGroup(groupId);
+    }
+  };
+}
+
+function openGroupPopoverFor(groupId: string): void {
+  const group = findGroup(groupId);
+  if (!group || !tabGroupUI) {
+    return;
+  }
+  closeTabsMenu();
+  closeNewDocumentMenu();
+  const header = findGroupHeaderEl(groupId);
+  if (!header) {
+    return;
+  }
+  scrollElementIntoTabs(header);
+  tabGroupUI.openGroupPopover(header, group, groupPopoverCallbacks());
+}
+
+function tabContextMenuCallbacks(): TabContextMenuCallbacks {
+  return {
+    onAddToNewGroup: (tabId) => {
+      addTabToNewGroup(tabId);
+    },
+    onAddToGroup: (tabId, groupId) => {
+      if (addTabToGroup(state.tabs, state.tabGroups, tabId, groupId)) {
+        const group = findGroup(groupId);
+        if (group?.collapsed && state.activeTabId === tabId) {
+          setGroupCollapsed(state.tabGroups, groupId, false);
+        }
+        commitTabGroupsChange();
+      }
+    },
+    onRemoveFromGroup: (tabId) => {
+      if (removeTabFromGroup(state.tabs, state.tabGroups, tabId)) {
+        commitTabGroupsChange();
+      }
+    },
+    onEditGroup: (groupId) => {
+      openGroupPopoverFor(groupId);
+    },
+    onOpenFileLocation: (tabId) => {
+      void openTabFileLocation(tabId);
+    },
+    onSendToDevice: (tabId, deviceId) => {
+      void sendTabToDevice(tabId, deviceId);
+    },
+    onQuickShareQr: (tabId) => {
+      void quickShareTabQr(tabId);
+    },
+    onOpenShareDevices: () => {
+      void shareDevicesUI?.openDevices(true);
+    },
+    onCloseTab: (tabId) => {
+      void closeTab(tabId);
+    },
+    onCloseOtherTabs: (tabId) => {
+      void closeOtherTabs(tabId);
+    }
+  };
+}
+
+function openTabContextMenuFor(tabId: string, x: number, y: number): void {
+  const tab = state.tabs.find((item) => item.id === tabId && !item.closed);
+  if (!tab || !tabGroupUI) {
+    return;
+  }
+  closeTabsMenu();
+  closeNewDocumentMenu();
+  tabGroupUI.closeGroupPopover();
+  const groupId = findGroup(tab.groupId) ? (tab.groupId ?? null) : null;
+  tabGroupUI.openTabContextMenu(
+    x,
+    y,
+    {
+      tabId,
+      tabName: tab.fileName,
+      groupId,
+      groups: state.tabGroups,
+      hasOtherTabs: state.tabs.some((item) => !item.closed && item.id !== tabId),
+      shareEnabled: isSharePluginEnabled(),
+      shareDevices: shareStatus?.devices ?? []
+    },
+    tabContextMenuCallbacks()
+  );
+}
+
+function isSharePluginEnabled(): boolean {
+  return state.plugins.some(
+    (plugin) => plugin.manifest.id === SHARE_PLUGIN_ID && plugin.enabled
+  );
+}
+
+async function installShareUpdatedListener(): Promise<void> {
+  await listen<unknown>('visor://share-updated', () => {
+    if (isSharePluginEnabled()) {
+      void refreshShareStatus();
+    }
+  });
+  await listen<{ path?: string; deviceName?: string }>('visor://share-received', (payload) => {
+    if (!isSharePluginEnabled()) {
+      return;
+    }
+    const name = payload?.path ? baseName(payload.path) : 'Documento';
+    const from = payload?.deviceName ? ` desde «${payload.deviceName}»` : '';
+    notify(`«${name}» recibido${from}.`, 'success');
+  });
+  await listen<SharedNote>('visor://share-note', (note) => {
+    if (!isSharePluginEnabled() || !note?.text) {
+      return;
+    }
+    const preview = note.text.length > 64 ? `${note.text.slice(0, 64)}…` : note.text;
+    const from = note.fromDevice ? ` desde «${note.fromDevice}»` : '';
+    notify(`Texto recibido${from}: ${preview}`, 'info');
+    void refreshShareNotes();
+  });
+}
+
+async function refreshShareNotes(): Promise<void> {
+  if (!hasTauri() || !isSharePluginEnabled()) {
+    return;
+  }
+  try {
+    const notes = await invoke<SharedNote[]>('share_get_notes');
+    shareDevicesUI?.refreshNotes(notes);
+  } catch (error) {
+    console.warn('No se pudieron actualizar las notas rápidas', error);
+  }
+}
+
+async function refreshShareStatus(): Promise<void> {
+  if (!hasTauri() || !isSharePluginEnabled()) {
+    return;
+  }
+  try {
+    const [next, notes] = await Promise.all([
+      invoke<ShareStatus>('share_get_status'),
+      invoke<SharedNote[]>('share_get_notes').catch(() => [] as SharedNote[])
+    ]);
+    shareStatus = next;
+    shareDevicesUI?.refresh(next);
+    shareDevicesUI?.refreshNotes(notes);
+  } catch (error) {
+    console.warn('No se pudo actualizar el estado de dispositivos', error);
+  }
+}
+
+function buildCommandPaletteData(): CommandPaletteData {
+  const openTabs = state.tabs.filter((tab) => !tab.closed);
+  const openPaths = new Set(openTabs.map((tab) => pathKey(tab.filePath)));
+
+  const tabs = openTabs.map((tab) => {
+    const group = findGroup(tab.groupId);
+    return {
+      id: tab.id,
+      fileName: tab.fileName,
+      filePath: tab.filePath,
+      extension: tab.extension,
+      active: tab.id === state.activeTabId,
+      dirty: tab.dirty,
+      groupTitle: group ? group.title.trim() || 'Grupo sin nombre' : undefined,
+      groupColor: group?.color,
+      groupCollapsed: group?.collapsed
+    };
+  });
+
+  const groups = state.tabGroups
+    .map((group) => ({
+      id: group.id,
+      title: group.title.trim() || 'Grupo sin nombre',
+      color: group.color,
+      collapsed: group.collapsed,
+      tabCount: openTabs.filter((tab) => tab.groupId === group.id).length
+    }))
+    .filter((group) => group.tabCount > 0);
+
+  const recent = state.recent
+    .filter((filePath) => !openPaths.has(pathKey(filePath)))
+    .map((filePath) => ({
+      filePath,
+      fileName: baseName(filePath),
+      extension: extensionOf(filePath)
+    }));
+
+  const actions = [
+    { id: 'open-file', label: 'Abrir documento…', shortcut: 'Ctrl+O', keywords: 'archivo abrir open' },
+    { id: 'new-doc', label: 'Crear documento nuevo…', shortcut: 'Ctrl+N', keywords: 'nuevo crear markdown word excel' },
+    { id: 'plugins', label: 'Gestionar plugins…', shortcut: 'Ctrl+Shift+P', keywords: 'extensiones instalar' },
+    {
+      id: 'toggle-theme',
+      label: state.effectiveTheme === 'dark' ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro',
+      keywords: 'tema claro oscuro dark light'
+    }
+  ];
+  if (activeTab()) {
+    actions.push({
+      id: 'group-active-tab',
+      label: 'Agrupar o editar grupo de la pestaña activa',
+      shortcut: 'Alt+G',
+      keywords: 'grupo pestaña chrome'
+    });
+  }
+  if (isSharePluginEnabled()) {
+    actions.push({
+      id: 'devices',
+      label: 'Dispositivos emparejados y texto rápido…',
+      keywords: 'movil qr compartir portapapeles enviar'
+    });
+  }
+
+  return { tabs, groups, recent, actions };
+}
+
+function runPaletteAction(actionId: string): void {
+  if (actionId === 'open-file') {
+    void openFileDialog();
+  } else if (actionId === 'new-doc') {
+    openNewDocumentMenu(newTabBtn);
+  } else if (actionId === 'plugins') {
+    pluginManager?.open();
+  } else if (actionId === 'toggle-theme') {
+    const next: ThemeMode = state.effectiveTheme === 'dark' ? 'light' : 'dark';
+    applyTheme(next, true);
+    saveStateSoon();
+  } else if (actionId === 'group-active-tab') {
+    groupActiveTabShortcut();
+  } else if (actionId === 'devices') {
+    void shareDevicesUI?.openDevices(false);
+  }
+}
+
+async function syncSharePluginState(): Promise<void> {
+  const enabled = isSharePluginEnabled();
+  devicesBtn.hidden = !enabled;
+  if (!enabled) {
+    shareDevicesUI?.close();
+    shareStatus = null;
+    if (hasTauri()) {
+      void invoke('share_stop_server').catch(() => {});
+    }
+    return;
+  }
+  await refreshShareStatus();
+}
+
+async function sendTabToDevice(tabId: string, deviceId: string): Promise<void> {
+  const tab = state.tabs.find((item) => item.id === tabId && !item.closed);
+  if (!tab) {
+    return;
+  }
+  try {
+    const res = await invoke<{
+      transferId: string;
+      deviceId: string;
+      deviceName: string;
+      online: boolean;
+      baseUrl: string;
+    }>('share_send_file', { deviceId, filePath: tab.filePath });
+    if (res.online) {
+      notify(`«${tab.fileName}» enviado a «${res.deviceName}».`, 'success');
+    } else {
+      notify(
+        `«${tab.fileName}» listo para «${res.deviceName}». Abre el enlace en tu dispositivo para descargarlo.`,
+        'info'
+      );
+    }
+    void refreshShareStatus();
+  } catch (error) {
+    notify(`No se pudo enviar el archivo: ${errorMessage(error)}`, 'error');
+  }
+}
+
+async function quickShareTabQr(tabId: string): Promise<void> {
+  const tab = state.tabs.find((item) => item.id === tabId && !item.closed);
+  if (!tab) {
+    return;
+  }
+  try {
+    const qr = await invoke<QuickQrInfo>('share_quick_qr', { filePath: tab.filePath });
+    shareDevicesUI?.openQuickQr(qr);
+    void refreshShareStatus();
+  } catch (error) {
+    notify(`No se pudo generar el QR rápido: ${errorMessage(error)}`, 'error');
+  }
+}
+
+async function openTabFileLocation(tabId: string): Promise<void> {
+  const tab = state.tabs.find((item) => item.id === tabId && !item.closed);
+  if (!tab) {
+    return;
+  }
+  try {
+    await invoke('open_file_location', { path: tab.filePath });
+  } catch (error) {
+    notify(`No se pudo abrir la ubicación: ${errorMessage(error)}`, 'error');
+  }
+}
+
+/** Crea un grupo nuevo con la pestaña y abre su editor, igual que Chrome. */
+function addTabToNewGroup(tabId: string): void {
+  const group = createGroupWithTab(state.tabs, state.tabGroups, tabId);
+  if (!group) {
+    return;
+  }
+  commitTabGroupsChange();
+  openGroupPopoverFor(group.id);
+}
+
+/** Atajo Alt+G: agrupa la pestaña activa o edita su grupo. */
+function groupActiveTabShortcut(): void {
+  const tab = activeTab();
+  if (!tab) {
+    return;
+  }
+  const group = findGroup(tab.groupId);
+  if (group) {
+    if (tabGroupUI?.getOpenPopoverGroupId() === group.id) {
+      tabGroupUI.closeGroupPopover(true);
+    } else {
+      openGroupPopoverFor(group.id);
+    }
+    return;
+  }
+  addTabToNewGroup(tab.id);
+}
+
+/**
+ * Cierra todas las pestañas de un grupo una a una, respetando el diálogo de
+ * cambios sin guardar. Si el usuario cancela en una pestaña, se detiene.
+ */
+async function closeGroup(groupId: string): Promise<void> {
+  const tabs = getGroupTabs(state.tabs, groupId).filter((tab) => !tab.closed);
+  if (tabs.length === 0) {
+    commitTabGroupsChange();
+    return;
+  }
+  const active = activeTab();
+  if (active?.groupId === groupId) {
+    const fallback = nearestTabOutsideGroup(groupId);
+    if (fallback) {
+      activateTab(fallback.id);
+    }
+  }
+  for (const tab of tabs) {
+    await closeTab(tab.id);
+    if (!tab.closed) {
+      // Cancelado (o fallo al guardar): deja el resto del grupo abierto.
+      break;
+    }
+  }
+}
+
+async function closeOtherTabs(tabId: string): Promise<void> {
+  const others = state.tabs.filter((tab) => !tab.closed && tab.id !== tabId);
+  if (state.tabs.some((tab) => tab.id === tabId && !tab.closed)) {
+    activateTab(tabId);
+  }
+  for (const tab of others) {
+    await closeTab(tab.id);
+    if (!tab.closed) {
+      break;
+    }
+  }
+}
+
+function scrollElementIntoTabs(element: HTMLElement): void {
+  const tabsRect = tabsEl.getBoundingClientRect();
+  const rect = element.getBoundingClientRect();
+  const left = rect.left - tabsRect.left + tabsEl.scrollLeft;
+  const right = left + rect.width;
+  if (left < tabsEl.scrollLeft) {
+    tabsEl.scrollLeft = Math.max(0, left);
+  } else if (right > tabsEl.scrollLeft + tabsEl.clientWidth) {
+    tabsEl.scrollLeft = Math.max(0, right - tabsEl.clientWidth);
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -543,6 +1275,7 @@ function openTabsMenu(): void {
   if (!state.tabs.some((tab) => !tab.closed)) {
     return;
   }
+  tabGroupUI?.closeAll();
   if (newDocMenuOpen) {
     closeNewDocumentMenu();
   }
@@ -616,12 +1349,18 @@ function renderTabsMenu(): void {
       const active = tab.id === state.activeTabId;
       const duplicateName = (nameCounts.get(tab.fileName.toLocaleLowerCase('es')) ?? 0) > 1;
       const folder = dirName(tab.filePath) || tab.filePath;
+      const group = findGroup(tab.groupId);
+      const groupName = group ? group.title.trim() || 'Sin nombre' : '';
+      const groupBadge = group
+        ? `<span class="uv-tabs-menu-group-badge" data-group-color="${escapeAttr(group.color)}" title="${escapeAttr(`Grupo: ${groupName}${group.collapsed ? ' (contraído)' : ''}`)}"><span class="uv-tabs-menu-group-dot"></span>${group.title.trim() ? `<span class="uv-tabs-menu-group-name">${escapeHtml(group.title.trim())}</span>` : ''}</span>`
+        : '';
       return `<div class="uv-tabs-menu-row${active ? ' active' : ''}" role="menuitem" data-tab-id="${escapeAttr(tab.id)}" tabindex="${active ? '0' : '-1'}" aria-current="${active ? 'true' : 'false'}" title="${escapeAttr(tab.filePath)}">
         <span class="uv-tabs-menu-icon ${fileKindClass(tab.extension)}">${fileIconSvg(tab.extension)}</span>
         <span class="uv-tabs-menu-info">
           <span class="uv-tabs-menu-name">
             <span class="uv-tabs-menu-name-text">${escapeHtml(tab.fileName)}</span>
             ${tab.dirty ? '<span class="uv-tabs-menu-dirty" title="Cambios sin guardar"></span>' : ''}
+            ${groupBadge}
           </span>
           ${duplicateName ? `<span class="uv-tabs-menu-path">${escapeHtml(folder)}</span>` : ''}
         </span>
@@ -792,6 +1531,7 @@ function toggleNewDocumentMenu(anchor: HTMLElement): void {
 
 function openNewDocumentMenu(anchor: HTMLElement): void {
   ensureNewDocumentMenu();
+  tabGroupUI?.closeAll();
   if (tabsMenuOpen) {
     closeTabsMenu();
   }
@@ -1004,6 +1744,22 @@ function onTabPointerDown(event: PointerEvent): void {
     return;
   }
   const target = event.target as HTMLElement;
+  const openTabs = state.tabs.filter((tab) => !tab.closed);
+
+  const groupHeader = target.closest<HTMLElement>('.uv-tab-group-header');
+  if (groupHeader) {
+    const groupId = groupHeader.dataset.groupId;
+    if (!groupId || !findGroup(groupId)) {
+      return;
+    }
+    // Solo tiene sentido mover el grupo si hay pestañas fuera de él.
+    if (!openTabs.some((tab) => tab.groupId !== groupId)) {
+      return;
+    }
+    startTabDragCandidate(event, 'group', '', groupId, groupHeader);
+    return;
+  }
+
   if (target.closest('.uv-tab-close') || target.closest('button')) {
     return;
   }
@@ -1012,20 +1768,34 @@ function onTabPointerDown(event: PointerEvent): void {
   if (!tabEl || !tabId) {
     return;
   }
-  if (state.tabs.filter((tab) => !tab.closed).length < 2) {
+  const tab = openTabs.find((item) => item.id === tabId);
+  // Con una sola pestaña aún puede sacarse/meterse en su grupo; sin grupos no hay nada que mover.
+  if (openTabs.length < 2 && !findGroup(tab?.groupId)) {
     return;
   }
+  startTabDragCandidate(event, 'tab', tabId, findGroup(tab?.groupId)?.id ?? null, tabEl);
+}
 
+function startTabDragCandidate(
+  event: PointerEvent,
+  kind: 'tab' | 'group',
+  tabId: string,
+  groupId: string | null,
+  element: HTMLElement
+): void {
   closeTabsMenu();
   tabDrag = {
+    kind,
     tabId,
-    tabEl,
+    groupId,
+    tabEl: element,
     pointerId: event.pointerId,
     startX: event.clientX,
     startY: event.clientY,
     pointerX: event.clientX,
     started: false,
     dropIndex: 0,
+    targetGroupId: groupId,
     rafId: 0,
     indicator: null
   };
@@ -1051,9 +1821,26 @@ function onTabPointerMove(event: PointerEvent): void {
   updateTabDropIndicator();
 }
 
+/** Elementos del grupo arrastrado (cabecera + pestañas) para marcarlos visualmente. */
+function draggedGroupElements(groupId: string): HTMLElement[] {
+  return Array.from(
+    tabsEl.querySelectorAll<HTMLElement>('.uv-tab-group-header, .uv-tab')
+  ).filter((element) => element.dataset.groupId === groupId);
+}
+
 function beginTabDrag(drag: TabDragState): void {
   drag.started = true;
-  drag.tabEl.classList.add('uv-tab-dragging');
+  tabGroupUI?.closeAll();
+  if (drag.kind === 'group' && drag.groupId) {
+    drag.tabEl.classList.add('uv-tab-group-dragging');
+    for (const element of draggedGroupElements(drag.groupId)) {
+      if (element.classList.contains('uv-tab')) {
+        element.classList.add('uv-tab-dragging');
+      }
+    }
+  } else {
+    drag.tabEl.classList.add('uv-tab-dragging');
+  }
   drag.tabEl.setAttribute('aria-grabbed', 'true');
   appEl.classList.add('uv-reordering');
 
@@ -1073,36 +1860,138 @@ function beginTabDrag(drag: TabDragState): void {
   drag.rafId = requestAnimationFrame(autoScrollTabDrag);
 }
 
+interface DropSlot {
+  element: HTMLElement;
+  rect: DOMRect;
+  /** Pestaña (si el elemento es una `.uv-tab`). */
+  tabId: string | null;
+  /** Grupo al que pertenece la pestaña o cuya cabecera es. */
+  groupId: string | null;
+  isHeader: boolean;
+}
+
+function visibleDropSlots(excluded: (slot: DropSlot) => boolean): DropSlot[] {
+  const slots: DropSlot[] = [];
+  for (const element of tabsEl.querySelectorAll<HTMLElement>('.uv-tab, .uv-tab-group-header')) {
+    if (element.hidden || element.getClientRects().length === 0) {
+      continue;
+    }
+    const isHeader = element.classList.contains('uv-tab-group-header');
+    const slot: DropSlot = {
+      element,
+      rect: element.getBoundingClientRect(),
+      tabId: isHeader ? null : (element.dataset.tabId ?? null),
+      groupId: element.dataset.groupId && findGroup(element.dataset.groupId)
+        ? element.dataset.groupId
+        : null,
+      isHeader
+    };
+    if (!excluded(slot)) {
+      slots.push(slot);
+    }
+  }
+  return slots;
+}
+
+/** Índice (entre `others`) de la primera pestaña representada por `slot`. */
+function openIndexForSlot(slot: DropSlot | undefined, others: readonly Tab[]): number {
+  if (!slot) {
+    return others.length;
+  }
+  if (slot.isHeader) {
+    const index = others.findIndex((tab) => tab.groupId === slot.groupId);
+    return index >= 0 ? index : others.length;
+  }
+  const index = others.findIndex((tab) => tab.id === slot.tabId);
+  return index >= 0 ? index : others.length;
+}
+
 function updateTabDropIndicator(): void {
   const drag = tabDrag;
   if (!drag?.started || !drag.indicator) {
     return;
   }
 
-  const otherTabs = Array.from(tabsEl.querySelectorAll<HTMLElement>('.uv-tab')).filter(
-    (element) => element.dataset.tabId !== drag.tabId
+  const openTabs = state.tabs.filter((tab) => !tab.closed);
+  const draggedGroupId = drag.kind === 'group' ? drag.groupId : null;
+  const others = openTabs.filter((tab) =>
+    drag.kind === 'group' ? tab.groupId !== draggedGroupId : tab.id !== drag.tabId
+  );
+  const slots = visibleDropSlots((slot) =>
+    drag.kind === 'group'
+      ? slot.groupId === draggedGroupId
+      : slot.tabId === drag.tabId ||
+        // Cabecera de un grupo cuyo único miembro es la pestaña arrastrada.
+        (slot.isHeader && !others.some((tab) => tab.groupId === slot.groupId))
   );
 
-  let insertion = otherTabs.length;
-  for (let index = 0; index < otherTabs.length; index += 1) {
-    const rect = otherTabs[index]?.getBoundingClientRect();
-    if (rect && drag.pointerX < rect.left + rect.width / 2) {
+  let insertion = slots.length;
+  for (let index = 0; index < slots.length; index += 1) {
+    const rect = slots[index]!.rect;
+    if (drag.pointerX < rect.left + rect.width / 2) {
       insertion = index;
       break;
     }
   }
-  drag.dropIndex = insertion;
+
+  let targetGroupId: string | null = null;
+  const left = slots[insertion - 1];
+  const right = slots[insertion];
+
+  if (drag.kind === 'group') {
+    // Un grupo no puede caer dentro de otro grupo expandido: se ajusta al
+    // borde más cercano de ese bloque.
+    const insideGroupId =
+      left && right && left.groupId && left.groupId === right.groupId && !right.isHeader
+        ? left.groupId
+        : null;
+    if (insideGroupId) {
+      const blockStart = slots.findIndex((slot) => slot.groupId === insideGroupId);
+      let blockEnd = blockStart;
+      while (slots[blockEnd + 1]?.groupId === insideGroupId) {
+        blockEnd += 1;
+      }
+      const startX = slots[blockStart]!.rect.left;
+      const endX = slots[blockEnd]!.rect.right;
+      insertion =
+        Math.abs(drag.pointerX - startX) <= Math.abs(endX - drag.pointerX)
+          ? blockStart
+          : blockEnd + 1;
+    }
+  } else {
+    const leftGroup = left?.groupId ? findGroup(left.groupId) : null;
+    if (right && !right.isHeader && right.groupId && left?.groupId === right.groupId) {
+      // Entre la cabecera/pestaña de un grupo y otra pestaña del mismo grupo.
+      targetGroupId = right.groupId;
+    } else if (left && !left.isHeader && leftGroup && !leftGroup.collapsed) {
+      // Justo después de la última pestaña de un grupo: dentro mientras el
+      // puntero siga sobre esa pestaña, fuera si ya pasó su borde derecho.
+      targetGroupId = drag.pointerX < left.rect.right - 4 ? leftGroup.id : null;
+    } else if (left?.isHeader && leftGroup && !leftGroup.collapsed) {
+      // Tras la cabecera de un grupo expandido (sin más pestañas visibles).
+      targetGroupId = leftGroup.id;
+    }
+  }
+
+  drag.dropIndex = openIndexForSlot(slots[insertion], others);
+  drag.targetGroupId = targetGroupId;
 
   let lineX: number;
-  if (otherTabs.length === 0) {
+  if (slots.length === 0) {
     lineX = tabsEl.getBoundingClientRect().left + 8;
-  } else if (insertion === 0) {
-    lineX = otherTabs[0]!.getBoundingClientRect().left;
-  } else if (insertion === otherTabs.length) {
-    lineX = otherTabs[otherTabs.length - 1]!.getBoundingClientRect().right;
+  } else if (insertion >= slots.length) {
+    lineX = slots[slots.length - 1]!.rect.right;
   } else {
-    lineX = otherTabs[insertion]!.getBoundingClientRect().left;
+    lineX = slots[insertion]!.rect.left;
   }
+
+  const target = targetGroupId ? findGroup(targetGroupId) : null;
+  if (target) {
+    drag.indicator.dataset.groupColor = target.color;
+  } else {
+    delete drag.indicator.dataset.groupColor;
+  }
+  drag.indicator.classList.toggle('uv-tab-drop-in-group', target !== null);
 
   const tabsRect = tabsEl.getBoundingClientRect();
   drag.indicator.style.left = `${lineX - tabsRect.left + tabsEl.scrollLeft - 1}px`;
@@ -1162,7 +2051,12 @@ function finishTabDrag(applyOrder: boolean): void {
 
   if (drag.started) {
     cancelAnimationFrame(drag.rafId);
-    drag.tabEl.classList.remove('uv-tab-dragging');
+    drag.tabEl.classList.remove('uv-tab-dragging', 'uv-tab-group-dragging');
+    if (drag.kind === 'group' && drag.groupId) {
+      for (const element of draggedGroupElements(drag.groupId)) {
+        element.classList.remove('uv-tab-dragging');
+      }
+    }
     drag.tabEl.removeAttribute('aria-grabbed');
     appEl.classList.remove('uv-reordering');
     drag.indicator?.remove();
@@ -1187,25 +2081,24 @@ function finishTabDrag(applyOrder: boolean): void {
     return;
   }
 
-  const tab = state.tabs.find((item) => item.id === drag.tabId && !item.closed);
-  if (!tab) {
-    return;
+  let changed = false;
+  if (drag.kind === 'group') {
+    if (drag.groupId && findGroup(drag.groupId)) {
+      changed = moveGroupBlock(state.tabs, state.tabGroups, drag.groupId, drag.dropIndex);
+    }
+  } else if (state.tabs.some((item) => item.id === drag.tabId && !item.closed)) {
+    changed = moveTabWithGroups(
+      state.tabs,
+      state.tabGroups,
+      drag.tabId,
+      drag.dropIndex,
+      drag.targetGroupId
+    );
   }
-
-  const openTabs = state.tabs.filter((item) => !item.closed);
-  const others = openTabs.filter((item) => item.id !== tab.id);
-  const newOrder = [...others];
-  newOrder.splice(Math.max(0, Math.min(drag.dropIndex, newOrder.length)), 0, tab);
-
-  const changed = newOrder.some((item, index) => item.id !== openTabs[index]?.id);
   if (!changed) {
     return;
   }
-
-  const closedTabs = state.tabs.filter((item) => item.closed);
-  state.tabs.splice(0, state.tabs.length, ...newOrder, ...closedTabs);
-  renderTabBar();
-  saveStateSoon();
+  commitTabGroupsChange();
 }
 
 function installBeforeUnload(): void {
@@ -1256,11 +2149,36 @@ function readCachedTheme(): ThemeMode {
 function cacheSessionLocally(): void {
   const openTabs = state.tabs.filter((tab) => !tab.closed);
   writeLocalStorage(STORAGE_TAB_COUNT, String(openTabs.length));
+  if (tabGroupsRestored) {
+    writeLocalStorage(
+      STORAGE_TAB_GROUPS,
+      JSON.stringify(serializeTabGroups(state.tabs, state.tabGroups))
+    );
+  }
   const active = activeTab();
   if (active) {
     writeLocalStorage(STORAGE_ACTIVE_TAB, active.filePath);
   } else {
     removeLocalStorage(STORAGE_ACTIVE_TAB);
+  }
+}
+
+/** Grupos cacheados en localStorage (modo navegador sin Tauri). */
+function readCachedTabGroups(): { tabGroups: TabGroup[]; tabGroupMap: Record<string, string> } {
+  const empty = { tabGroups: [] as TabGroup[], tabGroupMap: {} as Record<string, string> };
+  const raw = readLocalStorage(STORAGE_TAB_GROUPS);
+  if (!raw) {
+    return empty;
+  }
+  try {
+    const parsed = JSON.parse(raw) as { tabGroups?: unknown; tabGroupMap?: unknown };
+    const normalized = normalizeAppState({
+      tabGroups: parsed.tabGroups,
+      tabGroupMap: parsed.tabGroupMap
+    });
+    return { tabGroups: normalized.tabGroups, tabGroupMap: normalized.tabGroupMap };
+  } catch {
+    return empty;
   }
 }
 
@@ -1314,12 +2232,17 @@ async function loadAppState(): Promise<void> {
     state.theme = appState.theme;
     state.recent = appState.recentFiles.slice(0, 20);
     state.lastTabs = appState.lastTabs.slice(0, 20);
+    state.savedTabGroups = appState.tabGroups;
+    state.savedTabGroupMap = appState.tabGroupMap;
     applyTheme(state.theme, false);
     renderWelcomeView();
   } catch (error) {
     if (hasTauri()) {
       console.warn('No se pudo cargar el estado de la aplicación', error);
     }
+    const cached = readCachedTabGroups();
+    state.savedTabGroups = cached.tabGroups;
+    state.savedTabGroupMap = cached.tabGroupMap;
   }
 }
 
@@ -1360,16 +2283,25 @@ async function persistAppState(): Promise<void> {
     .filter((tab) => !tab.closed)
     .map((tab) => tab.filePath)
     .slice(0, 20);
+  const { tabGroups, tabGroupMap } = tabGroupsRestored
+    ? serializeTabGroups(state.tabs, state.tabGroups)
+    : { tabGroups: state.savedTabGroups, tabGroupMap: state.savedTabGroupMap };
   cacheSessionLocally();
 
   try {
     await invoke('save_app_state', {
-      state: { theme: state.theme, recent_files: recentFiles, last_tabs: lastTabs }
+      state: {
+        theme: state.theme,
+        recent_files: recentFiles,
+        last_tabs: lastTabs,
+        tab_groups: tabGroups,
+        tab_group_map: tabGroupMap
+      }
     });
   } catch (firstError) {
     try {
       await invoke('save_app_state', {
-        state: { theme: state.theme, recentFiles, lastTabs }
+        state: { theme: state.theme, recentFiles, lastTabs, tabGroups, tabGroupMap }
       });
     } catch (secondError) {
       console.warn(
@@ -1471,6 +2403,7 @@ async function openStartupFiles(): Promise<void> {
     ...launch
   ]);
   if (startupPaths.length === 0) {
+    tabGroupsRestored = true;
     return;
   }
 
@@ -1480,6 +2413,25 @@ async function openStartupFiles(): Promise<void> {
       : readLocalStorage(STORAGE_ACTIVE_TAB) ?? undefined;
 
   await openPathsDeferred(startupPaths, { preferredActivePath, quiet: true });
+  restoreSessionTabGroups();
+}
+
+function restoreSessionTabGroups(): void {
+  state.tabGroups = restoreTabGroups(
+    state.tabs,
+    state.savedTabGroups,
+    state.savedTabGroupMap,
+    samePath
+  );
+  tabGroupsRestored = true;
+  // La pestaña activa nunca queda oculta dentro de un grupo contraído.
+  const active = activeTab();
+  const group = findGroup(active?.groupId);
+  if (group?.collapsed) {
+    setGroupCollapsed(state.tabGroups, group.id, false);
+  }
+  renderTabBar();
+  saveStateSoon();
 }
 
 /* ------------------------------------------------------------------ */
@@ -1598,6 +2550,14 @@ function activateTab(tabId: string): void {
   }
   state.activeTabId = tabId;
   writeLocalStorage(STORAGE_ACTIVE_TAB, tab.filePath);
+  // Activar una pestaña de un grupo contraído lo expande automáticamente.
+  const group = findGroup(tab.groupId);
+  if (group?.collapsed && setGroupCollapsed(state.tabGroups, group.id, false)) {
+    if (tabGroupUI?.getOpenPopoverGroupId() === group.id) {
+      tabGroupUI.updateGroupPopover(group);
+    }
+    saveStateSoon();
+  }
   for (const item of state.tabs) {
     item.pane.classList.toggle('active', item.id === tabId);
   }
@@ -1800,31 +2760,98 @@ function updateWorkspaceVisibility(): void {
 }
 
 function renderTabBar(): void {
-  tabsEl.innerHTML = state.tabs
-    .filter((tab) => !tab.closed)
-    .map((tab) => {
-      const active = tab.id === state.activeTabId;
-      const dirtyMark = tab.dirty
-        ? '<span class="uv-tab-dirty" title="Cambios sin guardar">•</span>'
-        : '';
-      const modeClass =
-        tab.mode === 'loading'
-          ? ' uv-tab-loading'
-          : tab.mode === 'deferred'
-            ? ' uv-tab-deferred'
-            : '';
-      return `<div class="uv-tab${active ? ' active' : ''}${modeClass}" role="tab" aria-selected="${active}" aria-busy="${tab.mode === 'loading'}" tabindex="${active ? '0' : '-1'}" data-tab-id="${escapeAttr(tab.id)}" title="${escapeAttr(tab.filePath)}">
+  const openTabs = state.tabs.filter((tab) => !tab.closed);
+  const groupOf = (tab: Tab | undefined): TabGroup | null => (tab ? findGroup(tab.groupId) : null);
+  const parts: string[] = [];
+
+  openTabs.forEach((tab, index) => {
+    const group = groupOf(tab);
+    const prevGroup = groupOf(openTabs[index - 1]);
+    const nextGroup = groupOf(openTabs[index + 1]);
+    const isFirst = group !== null && prevGroup?.id !== group.id;
+    const isLast = group !== null && nextGroup?.id !== group.id;
+
+    if (group && isFirst) {
+      parts.push(renderGroupHeader(group, openTabs));
+    }
+
+    const active = tab.id === state.activeTabId;
+    const dirtyMark = tab.dirty
+      ? '<span class="uv-tab-dirty" title="Cambios sin guardar">•</span>'
+      : '';
+    const modeClass =
+      tab.mode === 'loading'
+        ? ' uv-tab-loading'
+        : tab.mode === 'deferred'
+          ? ' uv-tab-deferred'
+          : '';
+    let groupClass = '';
+    let groupAttrs = '';
+    let hiddenAttr = '';
+    if (group) {
+      groupClass =
+        ' uv-tab-grouped' +
+        (isFirst ? ' uv-tab-group-first' : '') +
+        (isLast ? ' uv-tab-group-last' : '') +
+        (group.collapsed ? ' uv-tab-group-collapsed' : '');
+      groupAttrs = ` data-group-id="${escapeAttr(group.id)}" data-group-color="${escapeAttr(group.color)}"`;
+      hiddenAttr = group.collapsed ? ' hidden' : '';
+    }
+    const tooltip = group
+      ? `${tab.filePath}\nGrupo: ${group.title.trim() || 'Sin nombre'}`
+      : tab.filePath;
+    parts.push(`<div class="uv-tab${active ? ' active' : ''}${modeClass}${groupClass}" role="tab" aria-selected="${active}" aria-busy="${tab.mode === 'loading'}" tabindex="${active ? '0' : '-1'}" data-tab-id="${escapeAttr(tab.id)}"${groupAttrs}${hiddenAttr} title="${escapeAttr(tooltip)}">
         <span class="uv-tab-icon ${fileKindClass(tab.extension)}">${fileIconSvg(tab.extension)}</span>
         <span class="uv-tab-title">${escapeHtml(tab.fileName)}</span>
         ${dirtyMark}
         <button type="button" class="uv-tab-close" title="Cerrar pestaña (Ctrl+W)" aria-label="Cerrar ${escapeAttr(tab.fileName)}">${icons.close}</button>
-      </div>`;
-    })
-    .join('');
+      </div>`);
+  });
+
+  const activeEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const focusedGroupId =
+    activeEl && tabsEl.contains(activeEl)
+      ? activeEl.closest<HTMLElement>('.uv-tab-group-header')?.dataset.groupId ?? null
+      : null;
+  const focusedTabId =
+    !focusedGroupId && activeEl && tabsEl.contains(activeEl)
+      ? activeEl.closest<HTMLElement>('.uv-tab')?.dataset.tabId ?? null
+      : null;
+
+  tabsEl.innerHTML = parts.join('');
+
+  if (focusedGroupId) {
+    findGroupHeaderEl(focusedGroupId)?.focus({ preventScroll: true });
+  } else if (focusedTabId) {
+    tabsEl
+      .querySelector<HTMLElement>(`.uv-tab[data-tab-id="${focusedTabId}"]`)
+      ?.focus({ preventScroll: true });
+  }
 
   scrollActiveTabIntoView();
   updateTabsOverflow();
   refreshTabsMenuIfOpen();
+}
+
+function renderGroupHeader(group: TabGroup, openTabs: readonly Tab[]): string {
+  const members = openTabs.filter((tab) => tab.groupId === group.id);
+  const count = members.length;
+  const title = group.title.trim();
+  const hasActive = members.some((tab) => tab.id === state.activeTabId);
+  const classes =
+    'uv-tab-group-header' +
+    (title ? '' : ' untitled') +
+    (group.collapsed ? ' collapsed' : '') +
+    (hasActive ? ' has-active' : '');
+  const name = title || 'Grupo sin nombre';
+  const countLabel = count === 1 ? '1 pestaña' : `${count} pestañas`;
+  const action = group.collapsed ? 'expandir' : 'contraer';
+  const label = `${name} — ${countLabel}. Clic para ${action}; doble clic o clic derecho para editar (Alt+G)`;
+  return `<button type="button" class="${classes}" data-group-id="${escapeAttr(group.id)}" data-group-color="${escapeAttr(group.color)}" aria-expanded="${!group.collapsed}" title="${escapeAttr(label)}" aria-label="${escapeAttr(label)}">
+        <span class="uv-tab-group-pill">${
+          title ? `<span class="uv-tab-group-title">${escapeHtml(title)}</span>` : ''
+        }${group.collapsed ? `<span class="uv-tab-group-count">${count}</span>` : ''}</span>
+      </button>`;
 }
 
 /** Mantiene visible la pestaña activa usando solo `tabsEl.scrollLeft`. */
@@ -1835,7 +2862,7 @@ function scrollActiveTabIntoView(): void {
   const activeEl = tabsEl.querySelector<HTMLElement>(
     `.uv-tab[data-tab-id="${state.activeTabId}"]`
   );
-  if (!activeEl) {
+  if (!activeEl || activeEl.hidden || activeEl.getClientRects().length === 0) {
     return;
   }
   const tabsRect = tabsEl.getBoundingClientRect();
@@ -2386,6 +3413,8 @@ function createHostContext(tab: Tab, plugin: InstalledPluginInfo): HostContext {
 
 function updateTabPath(tab: Tab, newPath: string): void {
   clearPrefetchedBytes(tab.filePath);
+  // `tab.groupId` se conserva: el grupo sigue la pestaña aunque cambie la ruta
+  // (Guardar como / renombrar); saveStateSoon() reescribe tab_group_map.
   tab.filePath = newPath;
   tab.fileName = baseName(newPath);
   tab.extension = extensionOf(newPath);
@@ -2641,6 +3670,12 @@ async function closeTab(tabId: string, options: { force?: boolean } = {}): Promi
     if (index >= 0) {
       state.tabs.splice(index, 1);
     }
+    if (pruneEmptyGroups(state.tabs, state.tabGroups)) {
+      const popoverGroupId = tabGroupUI?.getOpenPopoverGroupId() ?? null;
+      if (popoverGroupId && !findGroup(popoverGroupId)) {
+        tabGroupUI?.closeGroupPopover();
+      }
+    }
 
     if (state.activeTabId === tabId) {
       state.activeTabId = null;
@@ -2692,6 +3727,7 @@ async function refreshPlugins(options: { silent?: boolean } = {}): Promise<void>
   }
 
   updatePluginBadge();
+  await syncSharePluginState();
   renderWelcomeView();
   pluginManager?.refresh();
   await refreshUnsupportedTabs();
@@ -3177,6 +4213,23 @@ function installKeyboardShortcuts(): void {
       return;
     }
 
+    if (
+      event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.shiftKey &&
+      (event.code === 'KeyG' || event.key.toLowerCase() === 'g')
+    ) {
+      if (isAnyEditableFocused() || document.querySelector('.uv-modal-backdrop')) {
+        return;
+      }
+      event.preventDefault();
+      closeTabsMenu();
+      closeNewDocumentMenu();
+      groupActiveTabShortcut();
+      return;
+    }
+
     const modifier = event.ctrlKey || event.metaKey;
     if (!modifier || event.altKey) {
       return;
@@ -3191,6 +4244,21 @@ function installKeyboardShortcuts(): void {
 
     if (newDocMenuOpen && !(!event.shiftKey && lower === 'n')) {
       closeNewDocumentMenu();
+    }
+
+    if (!event.shiftKey && lower === 'k') {
+      const overlays = document.querySelectorAll<HTMLElement>('.uv-modal-backdrop');
+      const onlyPalette =
+        overlays.length === 1 &&
+        overlays[0]?.classList.contains('uv-palette-backdrop');
+      if (overlays.length === 0 || onlyPalette) {
+        event.preventDefault();
+        closeTabsMenu();
+        closeNewDocumentMenu();
+        tabGroupUI?.closeAll();
+        commandPalette?.toggle();
+      }
+      return;
     }
 
     if (event.shiftKey && lower === 'p') {
@@ -3304,6 +4372,22 @@ function installKeyboardShortcuts(): void {
       cycleTab(event.shiftKey ? -1 : 1);
     }
   });
+}
+
+/** Cualquier campo editable enfocado (del shell o de un plugin). */
+function isAnyEditableFocused(): boolean {
+  const element = document.activeElement as HTMLElement | null;
+  if (!element) {
+    return false;
+  }
+  const tag = element.tagName;
+  return (
+    tag === 'INPUT' ||
+    tag === 'TEXTAREA' ||
+    tag === 'SELECT' ||
+    tag === 'IFRAME' ||
+    element.isContentEditable
+  );
 }
 
 function isShellEditableFocused(): boolean {

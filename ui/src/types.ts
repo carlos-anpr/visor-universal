@@ -29,6 +29,7 @@ export interface PluginBackend {
 export interface PluginManifest {
   apiVersion: string;
   id: string;
+  kind?: 'viewer' | 'extension';
   name: string;
   version: string;
   description: string;
@@ -48,10 +49,30 @@ export interface InstalledPluginInfo {
   bundled: boolean;
 }
 
+export type TabGroupColor =
+  | 'grey'
+  | 'blue'
+  | 'red'
+  | 'yellow'
+  | 'green'
+  | 'pink'
+  | 'purple'
+  | 'cyan'
+  | 'orange';
+
+export interface TabGroup {
+  id: string;
+  title: string;
+  color: TabGroupColor;
+  collapsed: boolean;
+}
+
 export interface AppState {
   theme: ThemeMode;
   recentFiles: string[];
   lastTabs: string[];
+  tabGroups: TabGroup[];
+  tabGroupMap: Record<string, string>;
 }
 
 export interface FileMeta {
