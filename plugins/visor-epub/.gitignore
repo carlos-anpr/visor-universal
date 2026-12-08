@@ -1,0 +1,2 @@
+# Bundle temporal de los tests (npm test lo regenera)
+tests/.build/

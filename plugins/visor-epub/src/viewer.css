@@ -1,0 +1,538 @@
+/* Lector de eBooks (visor.epub) — EPUB, FB2 y CBZ */
+
+.uv-epub {
+  --ue-ui-bg: var(--uv-surface, #ffffff);
+  --ue-ui-bg-2: var(--uv-surface-2, #f5f5f7);
+  --ue-ui-line: var(--uv-border, #e2e2e6);
+  --ue-ui-text: var(--uv-text, #1b1b1f);
+  --ue-ui-muted: var(--uv-text-muted, #6b6b74);
+  --ue-accent: var(--uv-accent, #0067c0);
+  --ue-accent-soft: var(--uv-accent-soft, rgba(0, 103, 192, 0.1));
+  --ue-hover: var(--uv-hover-overlay, rgba(0, 0, 0, 0.05));
+  --ue-page-bg: #ffffff;
+  --ue-page-text: #1f1f23;
+  --ue-page-muted: #6b6b74;
+  --ue-page-link: #0b5cad;
+  --ue-page-rule: rgba(0, 0, 0, 0.12);
+  --ue-mark: rgba(255, 214, 10, 0.45);
+  --ue-mark-current: rgba(255, 140, 0, 0.75);
+  --uv-epub-font-scale: 1;
+  --uv-epub-zoom: 1;
+  --ue-font: Georgia, "Iowan Old Style", "Palatino Linotype", "Book Antiqua", "Times New Roman", serif;
+  --ue-width: 40em;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  color: var(--ue-ui-text);
+  background: var(--ue-ui-bg);
+  font: 13px/1.4 var(--uv-font, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif);
+  outline: none;
+}
+.uv-epub[data-ui-theme="dark"] {
+  --ue-ui-bg: var(--uv-surface, #202020);
+  --ue-ui-bg-2: var(--uv-surface-2, #2b2b2b);
+  --ue-ui-line: var(--uv-border, #3a3a3a);
+  --ue-ui-text: var(--uv-text, #f3f3f3);
+  --ue-ui-muted: var(--uv-text-muted, #a6a6ad);
+  --ue-accent: var(--uv-accent, #60cdff);
+  --ue-hover: var(--uv-hover-overlay, rgba(255, 255, 255, 0.06));
+  color-scheme: dark;
+}
+.uv-epub[data-reader-theme="sepia"] {
+  --ue-page-bg: #f4ecd8;
+  --ue-page-text: #5b4636;
+  --ue-page-muted: #8a7560;
+  --ue-page-link: #8a4b14;
+  --ue-page-rule: rgba(91, 70, 54, 0.2);
+  --ue-mark: rgba(214, 160, 40, 0.4);
+  --ue-mark-current: rgba(200, 100, 20, 0.6);
+}
+.uv-epub[data-reader-theme="dark"] {
+  --ue-page-bg: #1b1b1d;
+  --ue-page-text: #d9d6cf;
+  --ue-page-muted: #9a978f;
+  --ue-page-link: #8fc3ff;
+  --ue-page-rule: rgba(255, 255, 255, 0.14);
+  --ue-mark: rgba(255, 214, 10, 0.3);
+  --ue-mark-current: rgba(255, 150, 30, 0.65);
+}
+.uv-epub[data-font="sans"] { --ue-font: var(--uv-font, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif); }
+.uv-epub[data-font="mono"] { --ue-font: var(--uv-mono, "Cascadia Code", Consolas, monospace); }
+.uv-epub[data-width="narrow"] { --ue-width: 32em; }
+.uv-epub[data-width="wide"] { --ue-width: 60em; }
+.uv-epub[data-line-height="compact"] { --ue-line: 1.4; }
+.uv-epub[data-line-height="wide"] { --ue-line: 1.95; }
+.uv-epub[data-align="left"] { --ue-align: left; }
+.uv-epub[data-align="left"] .uv-epub-content { hyphens: manual; }
+
+.uv-epub *, .uv-epub *::before, .uv-epub *::after { box-sizing: border-box; }
+.uv-epub [hidden] { display: none !important; }
+
+/* ---------- Barra de herramientas ---------- */
+.uv-epub-toolbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--ue-ui-line);
+  background: var(--ue-ui-bg);
+}
+.uv-epub-group { display: flex; align-items: center; gap: 4px; }
+.uv-epub-group + .uv-epub-group { padding-left: 10px; border-left: 1px solid var(--ue-ui-line); }
+.uv-epub-end { margin-left: auto; border-left: none !important; }
+.uv-epub-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.uv-epub-btn:hover:not(:disabled) { background: var(--ue-hover); }
+.uv-epub-btn:focus-visible, .uv-epub-select:focus-visible, .uv-epub-seg:focus-visible,
+.uv-epub-toc-link:focus-visible, .uv-epub-toc-toggle:focus-visible, .uv-epub-progress-track:focus-visible {
+  outline: 2px solid var(--ue-accent);
+  outline-offset: 1px;
+}
+.uv-epub-btn:disabled { opacity: 0.4; cursor: default; }
+.uv-epub-btn[aria-pressed="true"] { background: var(--ue-accent-soft); color: var(--ue-accent); }
+.uv-epub-icon-btn { padding: 0; width: 30px; }
+.uv-epub-icon-btn svg { width: 18px; height: 18px; }
+.uv-epub-font-reset { min-width: 54px; font-variant-numeric: tabular-nums; font-weight: 500; }
+.uv-epub-position {
+  min-width: 62px;
+  text-align: center;
+  color: var(--ue-ui-muted);
+  font-variant-numeric: tabular-nums;
+}
+.uv-epub-select {
+  height: 30px;
+  padding: 0 6px;
+  border: 1px solid var(--ue-ui-line);
+  border-radius: 6px;
+  color: inherit;
+  background: var(--ue-ui-bg-2);
+  font: inherit;
+  cursor: pointer;
+}
+.uv-epub-segmented {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--ue-ui-line);
+  border-radius: 7px;
+  background: var(--ue-ui-bg-2);
+}
+.uv-epub-seg {
+  height: 24px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 5px;
+  color: var(--ue-ui-muted);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+.uv-epub-seg:hover { color: var(--ue-ui-text); }
+.uv-epub-seg.active { color: var(--ue-ui-text); background: var(--ue-ui-bg); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15); font-weight: 600; }
+.uv-epub-theme-sepia.active { background: #f4ecd8; color: #5b4636; }
+.uv-epub-theme-dark.active { background: #1b1b1d; color: #e8e6e1; }
+
+/* ---------- Búsqueda ---------- */
+.uv-epub-searchbar {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--ue-ui-line);
+  background: var(--ue-ui-bg-2);
+}
+.uv-epub-search-row { display: flex; align-items: center; gap: 6px; }
+.uv-epub-search-input {
+  flex: 0 1 340px;
+  min-width: 140px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--ue-ui-line);
+  border-radius: 6px;
+  color: inherit;
+  background: var(--ue-ui-bg);
+  font: inherit;
+  outline: none;
+}
+.uv-epub-search-input:focus { border-color: var(--ue-accent); box-shadow: 0 0 0 1px var(--ue-accent); }
+.uv-epub-no-results .uv-epub-search-input { border-color: var(--uv-danger, #c42b1c); }
+.uv-epub-search-count { min-width: 74px; color: var(--ue-ui-muted); font-variant-numeric: tabular-nums; }
+.uv-epub-search-snippet {
+  margin-top: 4px;
+  overflow: hidden;
+  color: var(--ue-ui-muted);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.uv-epub-search-snippet:empty { display: none; }
+
+/* ---------- Disposición principal ---------- */
+.uv-epub-main { flex: 1 1 auto; display: flex; min-height: 0; position: relative; }
+.uv-epub-sidebar {
+  flex: 0 0 280px;
+  display: none;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--ue-ui-line);
+  background: var(--ue-ui-bg-2);
+}
+.uv-epub-toc-open .uv-epub-sidebar { display: flex; }
+@media (max-width: 720px) {
+  .uv-epub-sidebar {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 3;
+    width: min(300px, 88%);
+    box-shadow: var(--uv-shadow, 0 10px 30px rgba(0, 0, 0, 0.25));
+  }
+}
+.uv-epub-meta {
+  display: flex;
+  gap: 12px;
+  padding: 14px;
+  border-bottom: 1px solid var(--ue-ui-line);
+}
+.uv-epub-cover {
+  flex: 0 0 auto;
+  width: 64px;
+  max-height: 96px;
+  object-fit: cover;
+  border-radius: 4px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+.uv-epub-meta-info { min-width: 0; }
+.uv-epub-meta-title { margin: 0 0 4px; font-size: 14px; line-height: 1.3; }
+.uv-epub-meta-author { margin: 0 0 4px; color: var(--ue-ui-text); }
+.uv-epub-meta-facts { margin: 0; color: var(--ue-ui-muted); font-size: 12px; }
+.uv-epub-meta-desc {
+  display: -webkit-box;
+  margin: 6px 0 0;
+  overflow: hidden;
+  color: var(--ue-ui-muted);
+  font-size: 12px;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+.uv-epub-toc { flex: 1 1 auto; overflow: auto; padding: 6px 0 12px; }
+.uv-epub-toc-list { margin: 0; padding: 0; list-style: none; }
+.uv-epub-toc-item > .uv-epub-toc-list { display: none; }
+.uv-epub-toc-item.expanded > .uv-epub-toc-list { display: block; }
+.uv-epub-toc-row {
+  display: flex;
+  align-items: center;
+  padding-left: calc(6px + var(--depth, 0) * 14px);
+  padding-right: 8px;
+}
+.uv-epub-toc-row.current { background: var(--ue-accent-soft); box-shadow: inset 3px 0 0 var(--ue-accent); }
+.uv-epub-toc-row:hover { background: var(--ue-hover); }
+.uv-epub-toc-toggle, .uv-epub-toc-spacer {
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+}
+.uv-epub-toc-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  color: var(--ue-ui-muted);
+  background: transparent;
+  cursor: pointer;
+}
+.uv-epub-toc-toggle svg { width: 14px; height: 14px; transition: transform 0.12s ease; }
+.uv-epub-toc-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+.uv-epub-toc-link {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 6px 4px;
+  overflow: hidden;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.uv-epub-toc-row.current .uv-epub-toc-link { color: var(--ue-accent); font-weight: 600; }
+
+/* ---------- Página ---------- */
+.uv-epub-scroller {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: auto;
+  background: var(--ue-page-bg);
+  color: var(--ue-page-text);
+  outline: none;
+  scroll-behavior: auto;
+}
+.uv-epub-page {
+  width: 100%;
+  max-width: calc(var(--ue-width) + 96px);
+  margin: 0 auto;
+  padding: 36px 48px 24px;
+}
+.uv-epub-content {
+  font-family: var(--ue-font);
+  font-size: calc(18px * var(--uv-epub-font-scale));
+  line-height: var(--ue-line, 1.65);
+  text-align: var(--ue-align, justify);
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+.uv-epub-content p { margin: 0 0 0.85em; }
+.uv-epub-content h1, .uv-epub-content h2, .uv-epub-content h3,
+.uv-epub-content h4, .uv-epub-content h5, .uv-epub-content h6 {
+  margin: 1.4em 0 0.6em;
+  line-height: 1.25;
+  font-family: inherit;
+}
+.uv-epub-content h1 { font-size: 1.7em; }
+.uv-epub-content h2 { font-size: 1.4em; }
+.uv-epub-content h3 { font-size: 1.2em; }
+.uv-epub-content img { max-width: 100%; height: auto; }
+.uv-epub-content .uv-epub-svg-image { display: block; margin: 0 auto; max-height: 85vh; }
+.uv-epub-content a[data-chapter], .uv-epub-content a[data-external] {
+  color: var(--ue-page-link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.uv-epub-content blockquote { margin: 1em 1.5em; color: var(--ue-page-muted); }
+.uv-epub-content hr { border: 0; border-top: 1px solid var(--ue-page-rule); margin: 1.5em 0; }
+.uv-epub-content table { border-collapse: collapse; max-width: 100%; }
+.uv-epub-content td, .uv-epub-content th { padding: 4px 8px; border: 1px solid var(--ue-page-rule); }
+.uv-epub-content pre, .uv-epub-content code { font-family: var(--uv-mono, Consolas, monospace); font-size: 0.88em; }
+.uv-epub-content pre { white-space: pre-wrap; padding: 0.8em; border-radius: 6px; background: var(--ue-page-rule); }
+.uv-epub-content .uv-epub-missing-image, .uv-epub-content .uv-epub-missing { color: var(--ue-page-muted); font-style: italic; }
+/* FictionBook */
+.uv-epub-content .fb2-title { text-align: center; }
+.uv-epub-content .fb2-title-line { display: block; }
+.uv-epub-content .fb2-subtitle { text-align: center; font-weight: 600; margin: 1em 0; }
+.uv-epub-content .fb2-epigraph { margin: 1em 0 1.5em 35%; font-style: italic; font-size: 0.92em; }
+.uv-epub-content .fb2-text-author { text-align: right; font-style: normal; font-weight: 600; }
+.uv-epub-content .fb2-poem { margin: 1em 2em; }
+.uv-epub-content .fb2-stanza { margin-bottom: 1em; }
+.uv-epub-content .fb2-v { margin: 0; }
+.uv-epub-content .fb2-empty-line { height: 0.8em; margin: 0; }
+.uv-epub-content .fb2-image { margin: 1em 0; text-align: center; }
+.uv-epub-content .fb2-note { font-size: 0.75em; }
+.uv-epub-content .fb2-section { margin-bottom: 1.5em; }
+
+/* Cómics */
+.uv-epub[data-format="cbz"] .uv-epub-page { max-width: none; padding: 16px; }
+.uv-epub[data-format="cbz"] .uv-epub-content { font-size: inherit; text-align: center; }
+.uv-epub-comic-page { display: block; margin: 0 auto; user-select: none; }
+.uv-epub[data-fit="width"] .uv-epub-comic-page { width: calc(100% * var(--uv-epub-zoom)); max-width: none; height: auto; }
+.uv-epub[data-fit="height"] .uv-epub-comic-page { height: calc((100cqh - 32px) * var(--uv-epub-zoom)); width: auto; max-width: none; }
+.uv-epub[data-fit="original"] .uv-epub-comic-page { zoom: var(--uv-epub-zoom); max-width: none; }
+.uv-epub[data-format="cbz"] .uv-epub-scroller { container-type: size; }
+
+.uv-epub-page-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 32px;
+  padding-top: 16px;
+  border-top: 1px solid var(--ue-page-rule);
+}
+.uv-epub-footer-btn { color: var(--ue-page-text); border-color: var(--ue-page-rule); font-weight: 500; }
+.uv-epub-footer-btn:hover:not(:disabled) { background: var(--ue-page-rule); }
+
+/* Resaltado de búsqueda (CSS Custom Highlight API) */
+::highlight(uv-epub-search) { background-color: var(--ue-mark, rgba(255, 214, 10, 0.45)); color: inherit; }
+::highlight(uv-epub-search-current) { background-color: var(--ue-mark-current, rgba(255, 140, 0, 0.75)); color: #000; }
+
+/* ---------- Progreso ---------- */
+.uv-epub-progress {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 12px;
+  border-top: 1px solid var(--ue-ui-line);
+  background: var(--ue-ui-bg);
+}
+.uv-epub-progress-track {
+  position: relative;
+  flex: 1 1 auto;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--ue-ui-line);
+  cursor: pointer;
+}
+.uv-epub-progress-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  border-radius: 3px;
+  background: var(--ue-accent);
+  transition: width 0.15s ease;
+}
+.uv-epub-progress-label {
+  flex: 0 1 45%;
+  overflow: hidden;
+  color: var(--ue-ui-muted);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Estados ---------- */
+.uv-epub-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--ue-ui-muted);
+  background: var(--ue-ui-bg);
+}
+.uv-epub-spinner {
+  width: 28px;
+  height: 28px;
+  border: 3px solid var(--ue-ui-line);
+  border-top-color: var(--ue-accent);
+  border-radius: 50%;
+  animation: uv-epub-spin 0.8s linear infinite;
+}
+@keyframes uv-epub-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .uv-epub-spinner { animation-duration: 2.4s; }
+  .uv-epub-progress-fill, .uv-epub-toc-toggle svg { transition: none; }
+}
+.uv-epub-error { max-width: 460px; padding: 24px; text-align: center; color: var(--ue-ui-text); }
+.uv-epub-error p { color: var(--ue-ui-muted); }
+.uv-epub-print-frame { position: fixed; width: 0; height: 0; border: 0; visibility: hidden; }
+
+@media (max-width: 720px) {
+  .uv-epub-page { padding: 24px 20px; }
+  .uv-epub-group + .uv-epub-group { padding-left: 6px; }
+}
+
+/* ---------- Marcadores ---------- */
+.uv-epub-bookmark-btn[aria-pressed="true"] { --ue-bm-fill: currentColor; }
+.uv-epub-bookmarks {
+  flex: 0 0 auto;
+  max-height: 38%;
+  overflow: auto;
+  padding: 8px 0 10px;
+  border-top: 1px solid var(--ue-ui-line);
+}
+.uv-epub-bookmarks-title {
+  margin: 0 14px 6px;
+  color: var(--ue-ui-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.uv-epub-bookmarks-empty { margin: 0 14px; color: var(--ue-ui-muted); font-size: 12px; }
+.uv-epub-bookmark-list { margin: 0; padding: 0; list-style: none; }
+.uv-epub-bookmark { display: flex; align-items: center; padding: 0 6px 0 8px; }
+.uv-epub-bookmark:hover { background: var(--ue-hover); }
+.uv-epub-bookmark-open {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 6px;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.uv-epub-bookmark-open:focus-visible { outline: 2px solid var(--ue-accent); outline-offset: -2px; }
+.uv-epub-bookmark-name, .uv-epub-bookmark-snippet { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.uv-epub-bookmark-name { font-weight: 600; }
+.uv-epub-bookmark-snippet { color: var(--ue-ui-muted); font-size: 12px; font-style: italic; }
+.uv-epub-bookmark-remove { flex: 0 0 auto; width: 26px; min-width: 26px; height: 26px; opacity: 0; }
+.uv-epub-bookmark:hover .uv-epub-bookmark-remove, .uv-epub-bookmark-remove:focus-visible { opacity: 1; }
+
+/* ---------- Modo sin distracciones (tecla F) ---------- */
+.uv-epub-focus-exit { display: none; }
+.uv-epub-focus .uv-epub-toolbar,
+.uv-epub-focus .uv-epub-searchbar,
+.uv-epub-focus .uv-epub-sidebar,
+.uv-epub-focus .uv-epub-progress,
+.uv-epub-focus .uv-epub-page-footer { display: none !important; }
+.uv-epub-focus .uv-epub-page { padding-top: 56px; padding-bottom: 72px; }
+.uv-epub-focus .uv-epub-focus-exit {
+  position: absolute;
+  top: 10px;
+  right: 18px;
+  z-index: 4;
+  display: inline-flex;
+  color: var(--ue-page-muted);
+  background: var(--ue-page-bg);
+  border-color: var(--ue-page-rule);
+  font-weight: 500;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.uv-epub-focus:hover .uv-epub-focus-exit, .uv-epub-focus .uv-epub-focus-exit:focus-visible { opacity: 0.9; }
+@media (prefers-reduced-motion: reduce) { .uv-epub-focus .uv-epub-focus-exit { transition: none; } }
+
+/* ---------- Modo continuo ---------- */
+.uv-epub[data-mode="continuous"] .uv-epub-page-footer { display: none; }
+.uv-epub-chapter-sep {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 3.2em 0 2.2em;
+  color: var(--ue-page-muted);
+  font: 600 12px/1.3 var(--uv-font, "Segoe UI", system-ui, sans-serif);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: center;
+  user-select: none;
+}
+.uv-epub-chapter-sep::before,
+.uv-epub-chapter-sep::after {
+  content: "";
+  flex: 1 1 0;
+  border-top: 1px solid var(--ue-page-rule);
+}
+.uv-epub-chapter-sep span { max-width: 70%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* Páginas de cómic en continuo: hueco con la proporción reservada (no salta el scroll). */
+.uv-epub-cbz-slot {
+  position: relative;
+  margin: 0 auto 12px;
+  aspect-ratio: var(--ar, 0.6667);
+  border-radius: 2px;
+  background: var(--ue-page-rule);
+}
+.uv-epub-cbz-slot.loaded { background: none; }
+.uv-epub-cbz-image { display: block; width: 100%; height: 100%; user-select: none; }
+.uv-epub-cbz-image:not([src]) { visibility: hidden; }
+.uv-epub[data-fit="width"] .uv-epub-cbz-slot { width: calc(100% * var(--uv-epub-zoom)); max-width: none; }
+.uv-epub[data-fit="height"] .uv-epub-cbz-slot { height: calc((100cqh - 32px) * var(--uv-epub-zoom)); width: auto; max-width: none; }
+.uv-epub[data-fit="original"] .uv-epub-cbz-slot { width: calc(var(--nw, 100%) * var(--uv-epub-zoom)); max-width: none; }

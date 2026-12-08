@@ -1,0 +1,18 @@
+{
+  "apiVersion": "1.0",
+  "id": "visor.epub",
+  "name": "Lector de eBooks",
+  "version": "1.1.0",
+  "description": "Lector de libros electrónicos EPUB 2/3, FictionBook (.fb2) y cómics CBZ con índice, búsqueda en todo el libro, temas de lectura (Claro, Sepia, Oscuro) y posición de lectura recordada por libro.",
+  "author": "Visor Universal",
+  "extensions": ["epub", "fb2", "cbz"],
+  "mimeTypes": [
+    "application/epub+zip",
+    "application/x-fictionbook+xml",
+    "application/vnd.comicbook+zip"
+  ],
+  "entry": "viewer.js",
+  "styles": ["viewer.css"],
+  "capabilities": ["read", "search", "print"],
+  "backend": null
+}
