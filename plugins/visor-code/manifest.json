@@ -2,7 +2,7 @@
   "apiVersion": "1.0",
   "id": "visor.code",
   "name": "Visor Código, Datos y Web",
-  "version": "1.1.0",
+  "version": "1.2.1",
   "description": "Editor y visor con Pretty Print, árbol interactivo (JSON, XML, YAML, TOML), vista previa HTML/SVG, código fuente y texto plano (.txt).",
   "author": "Visor Universal",
   "extensions": [
