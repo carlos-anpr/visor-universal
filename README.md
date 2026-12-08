@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>El visor de documentos que pesa menos que un navegador y abre de todo.</strong><br>
-  PDF, Word, Excel, PowerPoint, Markdown, código e imágenes en un único ejecutable nativo.<br>
+  PDF, Word, Excel, PowerPoint, eBooks, Markdown, código e imágenes en un único ejecutable nativo.<br>
   <strong>Sin Office. Sin Adobe. Sin internet.</strong>
 </p>
 
@@ -23,7 +23,7 @@
   <img src="https://img.shields.io/badge/100%25_Offline-0F172A?style=for-the-badge" alt="100 % offline">
   <br>
   <a href="#plugins-oficiales">
-    <img src="https://img.shields.io/badge/7_Plugins-1D4ED8?style=for-the-badge" alt="7 plugins oficiales">
+    <img src="https://img.shields.io/badge/9_Plugins-1D4ED8?style=for-the-badge" alt="9 plugins oficiales">
   </a>
   <a href="https://www.microsoft.com/windows">
     <img src="https://img.shields.io/badge/Windows_10%2F11-0078D6?style=for-the-badge&logo=windows11&logoColor=white" alt="Windows 10/11">
@@ -33,12 +33,12 @@
   </a>
 </p>
 
-<p align="center"><sub>Rust · Tauri v2 · WebView2 · 7 plugins · 100 % local · 0 telemetría</sub></p>
+<p align="center"><sub>Rust · Tauri v2 · WebView2 · 9 plugins · 100 % local · 0 telemetría</sub></p>
 
 ---
 
-> **9,8 MB. 7 plugins. 0 dependencias. 100 % offline.**  
-> Un solo ejecutable para leer, editar y presentar todo lo que te llega. Tus documentos no salen de tu equipo.
+> **≈ 11 MB. 9 plugins. 0 dependencias. 100 % offline.**  
+> Un solo ejecutable para leer, editar, organizar en grupos y compartir todo lo que te llega. Tus documentos no salen de tu red local.
 
 Si alguna vez has instalado un visor de 200 MB para abrir un PDF de 40 KB, esto es para ti.
 
@@ -49,8 +49,8 @@ Porque abrir un documento no debería costarte media docena de programas, una su
 | **≈ 9,8 MB** | **30–372 ms** | **60 FPS** |
 |:---:|:---:|:---:|
 | Binario nativo en **Rust + Tauri**. Un visor Electron típico pesa más de **150 MB** antes de abrir nada. | Cambio entre pestañas: desde una pestaña en espera hasta un plugin ya montado. Sin recargas. | Desplazamiento fluido en hojas de **50 000 filas** gracias a la cuadrícula virtualizada. |
-| **0 Adobe · 0 Office** | **100 % local** | **7 plugins** |
-| PDF, Word, Excel, PowerPoint y más sin Acrobat, Office ni LibreOffice instalados. | Sin cuentas, sin telemetría, sin CDN. Ni un byte de tus documentos sale del equipo. | Arquitectura `.uvplugin`: instala, activa, desactiva y desinstala en caliente. |
+| **0 Adobe · 0 Office** | **100 % local** | **9 plugins** |
+| PDF, Word, Excel, PowerPoint, eBooks y más sin Acrobat, Office ni LibreOffice instalados. | Sin cuentas, sin telemetría, sin CDN. Ni un byte de tus documentos sale de tu red local. | Arquitectura `.uvplugin`: visores y extensiones del shell en caliente. |
 
 | Aspecto | **Visor Universal** | Visor Electron típico |
 |:--|:---:|:---:|
@@ -59,7 +59,7 @@ Porque abrir un documento no debería costarte media docena de programas, una su
 | Office / Adobe | **0 dependencias** | Visores externos o nube |
 | Privacidad | **100 % local, sin cuentas** | Sujeta a cuentas y telemetría |
 | Plugins | **`.uvplugin` en caliente** | Extensiones con reinicio |
-| Formatos | **7 plugins, +45 extensiones** | Variable |
+| Formatos | **9 plugins, +48 extensiones** | Variable |
 
 <sub>Tamaño del binario release (puede variar ligeramente entre compilaciones); los siete plugins oficiales añaden ~6,7 MB. Tiempos medidos en Windows 11 sobre el binario release: dependen del plugin y del tamaño del documento.</sub>
 
@@ -112,9 +112,11 @@ dist-plugins/
 ├── visor-docx-1.3.1.uvplugin
 ├── visor-xlsx-1.3.0.uvplugin
 ├── visor-md-1.1.0.uvplugin
-├── visor-code-1.1.0.uvplugin
+├── visor-code-1.2.1.uvplugin
 ├── visor-pptx-1.1.0.uvplugin
-└── visor-img-1.0.1.uvplugin
+├── visor-img-1.0.1.uvplugin
+├── visor-epub-1.1.0.uvplugin
+└── visor-share-1.0.0.uvplugin
 ```
 
 También puedes generarlos tú mismo con `uv-pack` (ver [Crear un plugin](#crea-tu-propio-plugin-en-5-minutos)).
@@ -130,17 +132,19 @@ También puedes generarlos tú mismo con `uv-pack` (ver [Crear un plugin](#crea-
 
 ## Plugins oficiales
 
-Siete plugins, un solo lenguaje: instalar, arrastrar, usar. Todos funcionan sin conexión y bajo una CSP estricta.
+Nueve plugins oficiales (ocho visores de formatos + la extensión opcional de compartición LAN), un solo lenguaje: instalar, arrastrar, usar. Todos funcionan sin conexión a internet y bajo una CSP estricta.
 
-| Plugin | Versión | Formatos | Lo mejor |
+| Plugin | Versión | Formatos / Tipo | Lo mejor |
 |:--|:---:|:--|:--|
 | **Visor PDF** | `1.0.5` | `.pdf` | Leer, buscar, anotar, firmar y reorganizar páginas |
 | **Visor Word** | `1.3.1` | `.docx`, `.doc`, `.rtf` | Render fiel, búsqueda, formato y tablas |
 | **Visor Excel y CSV** | `1.3.0` | `.xlsx`, `.xlsm`, `.xls`, `.ods`, `.csv`, `.tsv` | Fórmulas, dinámicas, gráficos y dashboard |
 | **Visor Markdown** | `1.1.0` | `.md`, `.markdown`, `.mdown`, `.mkd` | Vista previa con KaTeX, Mermaid y Chart.js |
-| **Visor Código, Datos y Web** | `1.1.0` | JSON, XML, YAML, TOML, HTML, SVG, TXT y +20 lenguajes | CodeMirror, árbol de datos y vista web aislada |
+| **Visor Código, Datos y Web** | `1.2.1` | JSON, XML, YAML, TOML, HTML, SVG, TXT y +20 lenguajes | CodeMirror, lista de coincidencias con vista previa, árbol y web |
 | **Visor PowerPoint** | `1.1.0` | `.pptx`, `.ppsx`, `.potx` | Presentación automática y edición WYSIWYG |
 | **Visor Imágenes** | `1.0.1` | `.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`, `.bmp`, `.ico`, `.avif` | Navegación por carpeta y portapapeles dual |
+| **Lector de eBooks** | `1.1.0` | `.epub`, `.fb2`, `.cbz` | Índice TOC, modo continuo tipo PDF, Sepia, marcadores y búsqueda |
+| **Compartir con dispositivos** | `1.0.0` | Extensión del shell (LAN + QR) | Emparejamiento QR sin apps, envío PC ↔ Móvil y texto rápido |
 
 <details>
 <summary><strong>📄 Visor PDF 1.0.5 — leer y editar sin Acrobat</strong></summary>
@@ -187,9 +191,10 @@ Siete plugins, un solo lenguaje: instalar, arrastrar, usar. Todos funcionan sin 
 </details>
 
 <details>
-<summary><strong>🧑‍💻 Visor Código, Datos y Web 1.1.0 — para todo lo demás</strong></summary>
+<summary><strong>🧑‍💻 Visor Código, Datos y Web 1.2.1 — para todo lo demás</strong></summary>
 
 - **CodeMirror 6**: resaltado por lenguaje, números de línea, plegado, emparejado de corchetes, ajuste de línea, buscar/reemplazar con regex, zoom e impresión.
+- **Lista de resultados con vista previa** (estilo Notepad++ / VS Code): en búsquedas sobre ficheros largos muestra el número de línea y el fragmento resaltado de cada coincidencia con salto directo al hacer clic, en una barra fija sin parpadeos.
 - **Codificaciones reales**: detecta UTF-8, BOM, UTF-16 y Windows-1252, y conserva codificación y fin de línea al guardar.
 - **Datos estructurados** (JSON, JSONC, XML, YAML, TOML): modos Código, Dividida y **Árbol** con filtro, plegado y copia de rutas/valores. Pretty Print, minificar, validación en vivo y conversión JSON ↔ YAML.
 - **Web y SVG**: vista previa en iframe aislado con tamaños Escritorio, Tablet y Móvil; scripts desactivados por defecto y ejecutados en sandbox si se activan.
@@ -219,8 +224,32 @@ Siete plugins, un solo lenguaje: instalar, arrastrar, usar. Todos funcionan sin 
 </details>
 
 <details>
-<summary><strong>🖥️ Experiencia de escritorio — pestañas, sesión y cero pérdidas</strong></summary>
+<summary><strong>📚 Lector de eBooks 1.1.0 — EPUB, FB2 y cómics CBZ con máxima comodidad</strong></summary>
 
+- **Formatos completos**: EPUB 2 y 3 (portada, `nav.xhtml`/`toc.ncx`, imágenes embebidas), FictionBook 2 (`.fb2` UTF-8 y Windows-1251 con notas al pie) y cómics `.cbz` con orden natural y carga diferida de imágenes.
+- **Dos modos de lectura**: **Capítulos / Páginas** y **Modo Continuo** (scroll fluido tipo PDF que pasa de capítulo automáticamente y sincroniza el índice, progreso y posición).
+- **Comodidad visual**: temas **Auto**, **Claro**, **Sepia (`#f4ecd8`)** y **Oscuro**; tipografía Serif/Sans/Mono, tamaño de fuente (`A-`/`A+`), ancho de columna, interlineado (compacto/cómodo/amplio) y alineación (izquierda/justificado).
+- **Productividad lectora**: índice lateral jerárquico (`Ctrl+G`), **marcadores** por libro (`B`), memoria automática de última posición leída, tiempo estimado restante, **modo sin distracciones** (`F` / `Esc`) y búsqueda global en todo el libro (`Ctrl+F`).
+- **Seguridad estricta**: sanitización HTML por lista blanca, CSS acotado al contenedor y limpieza garantizada de Blob URLs al cerrar.
+</details>
+
+<details>
+<summary><strong>📱 Compartir con dispositivos 1.0.0 — envío PC ↔ Móvil por Wi-Fi local sin instalar apps</strong></summary>
+
+- **Extensión opcional del shell**: actívala o desactívala desde **Plugins**. En reposo mantiene **0 puertos abiertos**; el servidor LAN en Rust se levanta bajo demanda en `< 5 ms` al emparejar o enviar y se apaga automáticamente tras 5 minutos de inactividad.
+- **Emparejamiento largo por código QR**: escanea el QR una sola vez desde tu móvil, tablet u otro PC (abre una PWA sin instalar nada ni pasar por tiendas).
+- **Envío bidireccional**:
+  - **PC → Móvil**: clic derecho en cualquier pestaña → **Enviar a dispositivo** (o **Compartir por QR rápido…** para archivos puntuales sin emparejar).
+  - **Móvil → PC**: envía uno o varios archivos desde tu móvil y se guardan en `Descargas\Visor Universal\` abriéndose automáticamente en una pestaña nueva.
+- **Mini portapapeles PC ↔ Móvil**: envía textos y enlaces rápidos en ambas direcciones desde la misma pantalla de **Dispositivos** / **Visor Share**, con botón de copiado y enlaces clicables.
+</details>
+
+<details>
+<summary><strong>🖥️ Experiencia de escritorio — grupos de pestañas, paleta rápida y cero pérdidas</strong></summary>
+
+- **Grupos de pestañas estilo Chrome**: agrupa documentos abiertos en bloques con nombre y 9 colores (o color **automático**), contrae y expande con transición suave, arrastra pestañas dentro/fuera de grupos o mueve grupos enteros, y restaura todo al reiniciar (`Alt+G` para agrupar la pestaña activa).
+- **Paleta rápida (`Ctrl+K`)**: busca al instante (sin distinguir acentos ni mayúsculas) entre pestañas abiertas, grupos, archivos recientes y acciones del shell (`>`).
+- **Menú contextual en pestañas**: gestionar grupos, **Abrir ubicación del archivo** en el Explorador de Windows (con el archivo seleccionado), enviar a dispositivos emparejados, cerrar pestaña o cerrar otras.
 - **Pestañas múltiples** con indicador de cambios sin guardar y restauración de sesión. Las pestañas se crean en espera y se cargan al activarlas; el precargado en inactividad y al pasar el ratón deja el plugin listo antes del clic.
 - **Aviso al salir con cambios sin guardar**: si hay un documento pendiente, pregunta si quieres guardarlo, descartarlo o cancelar; si hay varios, muestra la lista completa con iconos y permite **Guardar todos y salir**. Si un guardado falla o cancelas un «Guardar como», el cierre se detiene y se activa esa pestaña para no perder nada.
 - **Instancia única**: si ya hay una ventana abierta, abrir otro archivo desde el Explorador lo añade como pestaña, restaura la ventana y la trae al frente. `--new-window` abre una instancia independiente.
@@ -443,10 +472,13 @@ cargo run -p uv-pack -- plugins/visor-pdf/dist
 | Buscar / Ir a / Imprimir | <kbd>Ctrl</kbd>+<kbd>F</kbd> / <kbd>Ctrl</kbd>+<kbd>G</kbd> / <kbd>Ctrl</kbd>+<kbd>P</kbd> |
 | Zoom | <kbd>Ctrl</kbd>+<kbd>+</kbd> / <kbd>Ctrl</kbd>+<kbd>-</kbd> / <kbd>Ctrl</kbd>+<kbd>0</kbd> |
 | Deshacer / Rehacer | <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> |
+| Paleta rápida (pestañas, grupos, recientes y comandos `>`) | <kbd>Ctrl</kbd>+<kbd>K</kbd> |
+| Agrupar o editar grupo de la pestaña activa | <kbd>Alt</kbd>+<kbd>G</kbd> |
 
 | Plugin | Atajos propios |
 |:--|:--|
 | PDF | <kbd>Ctrl</kbd>+<kbd>F</kbd> buscar · <kbd>Ctrl</kbd>+<kbd>G</kbd> ir a página · <kbd>Ctrl</kbd>+<kbd>P</kbd> imprimir |
+| eBooks | <kbd>←</kbd>/<kbd>→</kbd> capítulo/página · <kbd>Ctrl</kbd>+<kbd>G</kbd> índice · <kbd>B</kbd> marcador · <kbd>F</kbd> modo lectura · <kbd>Ctrl</kbd>+<kbd>F</kbd> buscar |
 | Markdown | <kbd>Ctrl</kbd>+<kbd>B</kbd> negrita · <kbd>Ctrl</kbd>+<kbd>I</kbd> cursiva · <kbd>Ctrl</kbd>+<kbd>K</kbd> enlace |
 | Excel | <kbd>Ctrl</kbd>+<kbd>B</kbd>/<kbd>I</kbd>/<kbd>U</kbd> formato · <kbd>Ctrl</kbd>+<kbd>F</kbd> buscar |
 | PowerPoint | <kbd>F5</kbd> presentar · <kbd>Shift</kbd>+<kbd>F5</kbd> desde la actual · <kbd>B</kbd>/<kbd>W</kbd> negro/blanco · <kbd>Esc</kbd> salir |
@@ -495,7 +527,7 @@ visor-universal/
 │   └── uv-pack/            # CLI para validar y empaquetar .uvplugin
 ├── src-tauri/              # Host nativo: IPC, protocolo uvplugin://, ventana
 ├── ui/                     # Shell: pestañas, temas, sesión y cargador de plugins
-├── plugins/                # Los 7 plugins oficiales (fuentes y dist)
+├── plugins/                # Los 9 plugins oficiales (fuentes y dist)
 ├── dist-plugins/           # Paquetes .uvplugin listos para instalar
 ├── assets/
 │   ├── logo.svg            # Logotipo vectorial
