@@ -14,6 +14,14 @@ const docState = createDocumentState('uvpdf:docState', state => ({
   page: typeof state.page === 'number' && Number.isSafeInteger(state.page) && state.page >= 1 ? state.page : 1,
 }));
 const filters = [{ name: 'PDF', extensions: ['pdf'] }];
+// WebKitGTK reduce los lienzos sobremuestreados con un filtro pobre (bordes dentados):
+// allí se pinta a la resolución real de la pantalla, como un visor nativo. Chromium
+// (WebView2) sí reduce con calidad, y el sobremuestreo le da texto más nítido.
+const downscalesWell = !/AppleWebKit/.test(navigator.userAgent) || /Chrome|Edg\//.test(navigator.userAgent);
+const canvasRatio = (minimum: number) => {
+  const device = window.devicePixelRatio || 1;
+  return downscalesWell ? Math.max(device, minimum) : device;
+};
 const modes = ['Una página', 'Dos páginas', 'Dos páginas (al revés)'];
 const zooms = [50, 75, 100, 125, 150, 200, 300];
 const labels: Record<Tool, string> = {
@@ -525,8 +533,8 @@ export async function createPlugin(container: HTMLElement, host: PluginHostConte
       view.viewport = viewport;
       if (page) {
         const canvas = el('canvas', 'canvas');
-        // Supersampling mínimo 2x (limitado a ~24 Mpx por página) para texto nítido.
-        const baseRatio = Math.max(window.devicePixelRatio || 1, 2);
+        // Supersampling mínimo 2x donde el navegador lo reduce bien (límite ~24 Mpx por página).
+        const baseRatio = canvasRatio(2);
         const maxRatio = Math.sqrt(24000000 / Math.max(1, viewport.width * viewport.height));
         const ratio = Math.max(1, Math.min(baseRatio, maxRatio));
         const cssW = Math.round(viewport.width);
@@ -775,7 +783,7 @@ export async function createPlugin(container: HTMLElement, host: PluginHostConte
       const size = page.getViewport({ scale: 1, rotation: angle });
       const viewport = page.getViewport({ scale: Math.min(115 / size.width, 145 / size.height), rotation: angle });
       const canvas = document.createElement('canvas');
-      const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1.5), 2);
+      const dpr = Math.min(canvasRatio(1.5), 2);
       const cssW = Math.ceil(viewport.width);
       const cssH = Math.ceil(viewport.height);
       canvas.width = Math.round(cssW * dpr);
