@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Application
+Name={{name}}
+GenericName=Visor de documentos
+Comment={{comment}}
+Exec={{exec}} %F
+Icon={{icon}}
+Terminal=false
+StartupNotify=true
+StartupWMClass=visor-universal
+Categories=Office;Viewer;
+Keywords=pdf;word;excel;powerpoint;epub;markdown;visor;documentos;
+{{#if mime_type}}MimeType={{mime_type}}
+{{/if}}Actions=nueva-ventana;
+
+[Desktop Action nueva-ventana]
+Name=Nueva ventana
+Exec={{exec}} --new-window

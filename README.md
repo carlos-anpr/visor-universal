@@ -63,6 +63,28 @@ Porque abrir un documento no debería costarte media docena de programas, una su
 
 <sub>Tamaño del binario release (puede variar ligeramente entre compilaciones); los siete plugins oficiales añaden ~6,7 MB. Tiempos medidos en Windows 11 sobre el binario release: dependen del plugin y del tamaño del documento.</sub>
 
+## Linux
+
+Funciona en Linux con **WebKitGTK 4.1 ≥ 2.44** (probado en Ubuntu 24.04, GNOME, Wayland y X11). Se instala para tu usuario, sin `sudo`:
+
+```bash
+# Requisitos de compilación (Debian/Ubuntu)
+sudo apt install libwebkit2gtk-4.1-dev build-essential libssl-dev librsvg2-dev
+# Rust: https://rustup.rs
+
+scripts/instalar-linux.sh            # compila e instala en ~/.local
+scripts/instalar-linux.sh --predeterminado   # además, lo pone como app predeterminada
+scripts/desinstalar-linux.sh [--purgar]
+```
+
+El instalador crea el lanzador del menú, los iconos, el tipo MIME de `.uvplugin` y añade Visor Universal a **«Abrir con»** de Nautilus para todos sus formatos, sin cambiar tus aplicaciones predeterminadas. Para paquetes del sistema: `cargo tauri build` genera `.deb`, `.rpm` y AppImage con los plugins integrados.
+
+- Datos y plugins: `~/.local/share/VisorUniversal`. Archivos recibidos del móvil: `~/Descargas/Visor Universal` (carpeta XDG).
+- Compartir con el móvil usa el puerto TCP **47821** del PC. Si tienes `ufw` activo: `sudo ufw allow from 192.168.0.0/16 to any port 47821 proto tcp`.
+- «Copiar imagen» ofrece `image/png` y el archivo, así que `Ctrl+V` pega la imagen en GIMP, LibreOffice o el navegador y el archivo en Nautilus.
+- Para que Word y PowerPoint paginen igual que en Windows conviene tener las fuentes métricas compatibles: `sudo apt install fonts-crosextra-carlito fonts-liberation`.
+- WebKitGTK no respeta `@page`: al imprimir usa los márgenes del diálogo de GTK, y las hojas de Word se escalan para caber en ellos.
+
 ## Capturas
 
 <p align="center">

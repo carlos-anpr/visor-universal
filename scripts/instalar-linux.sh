@@ -148,4 +148,10 @@ case ":$PATH:" in
   *) info "Aviso: $(dirname "$BIN_LINK") no está en tu PATH; añádelo para lanzar 'visor-universal' desde la terminal." ;;
 esac
 
+# Compartir con el móvil (plugin visor-share): el PC sirve en el puerto TCP 47821.
+if command -v systemctl >/dev/null && systemctl is-active --quiet ufw 2>/dev/null; then
+  info "ufw está activo: para emparejar el móvil abre el puerto en tu red local, p. ej.:"
+  info "  sudo ufw allow from 192.168.0.0/16 to any port 47821 proto tcp comment 'Visor Universal'"
+fi
+
 printf '\033[1;32m✓\033[0m Visor Universal instalado. Búscalo en el menú de aplicaciones o ejecuta: %s [archivo…]\n' "$APP_ID"
