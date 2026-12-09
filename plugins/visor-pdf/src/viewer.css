@@ -195,7 +195,7 @@
 }
 
 .uvpdf-message { padding: 16px; text-align: center; }
-.uvpdf-print-frame { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; }
+.uvpdf-print-frame { position: fixed; left: -20000px; top: 0; width: 733px; height: 1062px; opacity: 0; pointer-events: none; border: 0; }
 
 .uvpdf-text-layer[data-main-rotation="90"] { transform: rotate(90deg) translateY(-100%); }
 .uvpdf-text-layer[data-main-rotation="180"] { transform: rotate(180deg) translate(-100%, -100%); }

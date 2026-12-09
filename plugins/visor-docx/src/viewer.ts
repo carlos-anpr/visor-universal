@@ -770,6 +770,10 @@ export async function createPlugin(container: HTMLElement, host: PluginHostConte
       if (destroyed || printFrame !== frame) return;
       const window = frame.contentWindow;
       if (!window) throw new Error();
+      // WebKit (Linux) no respeta @page: se escala cada hoja al área imprimible.
+      if (/AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Edg\//.test(navigator.userAgent)) {
+        fitSheetsToWebKitPrint(frame.contentDocument);
+      }
       window.addEventListener('afterprint', cleanPrint, { once: true });
       printTimer = globalThis.setTimeout(cleanPrint, 300000);
       window.focus();
@@ -851,4 +855,23 @@ export async function createPlugin(container: HTMLElement, host: PluginHostConte
 export default createPlugin;
 export { saveDocxEdits } from './ooxml-editor';
 
-
+/** WebKitGTK no respeta `@page` (ni tamaño ni márgenes): imprime con los márgenes de GTK y
+ *  a 0,8 pt por píxel CSS (factor mínimo de encogimiento 1,25), así que una hoja de tamaño
+ *  exacto desborda y deja una página en blanco detrás de cada hoja. Se escala cada hoja para
+ *  que quepa en el área imprimible por defecto de A4 y de Carta (medida en WebKitGTK 2.52:
+ *  ≈ 721 × 917 px útiles en el peor caso de ambos papeles). */
+const WEBKIT_PRINTABLE_PX = { width: 721, height: 917 };
+function fitSheetsToWebKitPrint(doc: Document | null) {
+  if (!doc) return;
+  const rules: string[] = [];
+  doc.querySelectorAll<HTMLElement>('section.uvdocx-doc').forEach((sheet, index) => {
+    const { offsetWidth: width, offsetHeight: height } = sheet;
+    if (!width || !height) return;
+    const zoom = Math.min(1, 0.98 * Math.min(WEBKIT_PRINTABLE_PX.width / width, WEBKIT_PRINTABLE_PX.height / height));
+    sheet.dataset.printSheet = String(index);
+    rules.push(`section[data-print-sheet="${index}"]{zoom:${zoom.toFixed(4)}}`);
+  });
+  const style = doc.createElement('style');
+  style.textContent = '@media print{' + rules.join('') + '}';
+  doc.head.append(style);
+}

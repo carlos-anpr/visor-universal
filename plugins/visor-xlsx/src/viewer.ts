@@ -979,8 +979,13 @@ export async function createPlugin(container: HTMLElement, host: Host) {
     grid.closeEditor(true);
     closePanel();
     clearPrint();
-    const rect = grid.selection === 'cells' && (grid.rect.bottom !== grid.rect.top || grid.rect.right !== grid.rect.left)
-      ? grid.rect : { top: 1, left: 1, bottom: Math.max(1, sheet.rowCount), right: Math.max(1, sheet.columnCount) };
+    const merges = model.merges(sheet);
+    const same = (a: { top: number; left: number; bottom: number; right: number }, b: typeof a) =>
+      a.top === b.top && a.left === b.left && a.bottom === b.bottom && a.right === b.right;
+    // Una celda combinada seleccionada es una sola celda: no cuenta como rango a imprimir.
+    const ranged = grid.selection === 'cells' && (grid.rect.bottom !== grid.rect.top || grid.rect.right !== grid.rect.left)
+      && !merges.some(merge => same(merge, grid.rect));
+    const rect = ranged ? grid.rect : { top: 1, left: 1, bottom: Math.max(1, sheet.rowCount), right: Math.max(1, sheet.columnCount) };
     cellLimit(rect, projection);
     const article = element('article', 'print');
     const table = element('table', 'print-table');
@@ -999,8 +1004,15 @@ export async function createPlugin(container: HTMLElement, host: Host) {
         tbody.append(line);
       }
       previous = row;
-      const td = element('td', 'print-cell', model.display(sheet, row, col));
-      const cell = sheet.findCell(row, col);
+      // Celdas combinadas: solo la superior izquierda (recortada al rango) y con su extensión.
+      const merge = merges.find(m => row >= m.top && row <= m.bottom && col >= m.left && col <= m.right);
+      if (merge && (row !== Math.max(merge.top, rect.top) || col !== Math.max(merge.left, rect.left))) return;
+      const td = element('td', 'print-cell', model.display(sheet, merge ? merge.top : row, merge ? merge.left : col));
+      if (merge) {
+        td.colSpan = Math.min(merge.right, rect.right) - Math.max(merge.left, rect.left) + 1;
+        td.rowSpan = Math.min(merge.bottom, rect.bottom) - Math.max(merge.top, rect.top) + 1;
+      }
+      const cell = merge ? sheet.findCell(merge.top, merge.left) : sheet.findCell(row, col);
       const color = cell?.fill?.type === 'pattern' ? cell.fill.fgColor?.argb?.slice(-6) : undefined;
       if (color && /^[0-9a-f]{6}$/i.test(color)) td.style.backgroundColor = '#' + color;
       if (cell?.font?.bold) td.style.fontWeight = 'bold';

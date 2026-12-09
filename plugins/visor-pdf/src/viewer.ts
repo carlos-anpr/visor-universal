@@ -1110,7 +1110,7 @@ export async function createPlugin(container: HTMLElement, host: PluginHostConte
       const printDoc = iframe.contentDocument!;
       printDoc.title = host.fileName;
       const style = printDoc.createElement('style');
-      style.textContent = '@page { margin: 8mm } body { margin: 0 } img { display: block; width: auto; height: auto; max-width: 100%; max-height: 95vh; margin: auto; break-after: page } img:last-child { break-after: auto }';
+      style.textContent = '@page { margin: 8mm } body { margin: 0 } img { display: block; width: auto; height: auto; max-width: 100%; max-height: 92vh; margin: auto; break-after: page } img:last-child { break-after: auto }';
       printDoc.head.append(style);
       for (let index = 1; index <= doc.numPages; index++) {
         const page = await doc.getPage(index);

@@ -773,7 +773,7 @@ export function createPlugin(container: HTMLElement, host: PluginHostContext): P
         };
         frame.addEventListener('load', done, { once: true });
         events.signal.addEventListener('abort', done, { once: true });
-        frame.srcdoc = '<!doctype html><html lang="es"><meta charset="utf-8"><title>Imprimir imagen</title><body></body></html>';
+        frame.srcdoc = '<!doctype html><html lang="es"><meta charset="utf-8"><title>Imprimir imagen</title><style>@page { margin: 8mm }</style><body></body></html>';
         root.append(frame);
         printTimer = window.setTimeout(done, 3000);
       });
@@ -784,11 +784,11 @@ export function createPlugin(container: HTMLElement, host: PluginHostContext): P
       if (!page || !doc) throw new Error();
       const image = doc.createElement('img');
       doc.body.style.setProperty('margin', '0');
-      doc.body.style.setProperty('height', '100vh');
+      doc.body.style.setProperty('height', '92vh');
       doc.body.style.setProperty('display', 'grid');
       doc.body.style.setProperty('place-items', 'center');
       image.style.setProperty('max-width', '100%');
-      image.style.setProperty('max-height', '100vh');
+      image.style.setProperty('max-height', '92vh');
       image.src = printUrl;
       doc.body.append(image);
       await image.decode();
