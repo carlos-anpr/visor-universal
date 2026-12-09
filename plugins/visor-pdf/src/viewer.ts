@@ -204,6 +204,46 @@ export async function createPlugin(container: HTMLElement, host: PluginHostConte
     const value = zoomSelect.value;
     setZoom(value === 'width' || value === 'page' ? value : Number(value) / 100);
   });
+  // Cuadro combinado: se puede escribir cualquier porcentaje; la flecha abre los valores fijos.
+  zoomSelect.setAttribute('aria-label', 'Valores de zoom');
+  const zoomInput = el('input', 'zoom-input');
+  Object.assign(zoomInput, { type: 'text', inputMode: 'decimal', autocomplete: 'off', spellcheck: false,
+    title: 'Escribe un porcentaje (20–500) y pulsa Intro' });
+  zoomInput.setAttribute('aria-label', 'Zoom en porcentaje');
+  const zoomBox = el('div', 'zoom');
+  zoomBox.append(zoomSelect, zoomInput);
+  const zoomText = () => typeof zoom === 'number'
+    ? Math.round((views[current]?.scale ?? zoom) * 100) + '%'
+    : zoom === 'width' ? 'Ajustar al ancho' : 'Ajustar a la página';
+  let zoomTyped = false;
+  const commitZoomInput = () => {
+    if (!zoomTyped) return;
+    zoomTyped = false;
+    const text = zoomInput.value.trim().replace(/\s*%$/, '').replace(',', '.');
+    const percent = Number(text);
+    if (text && Number.isFinite(percent) && percent > 0) setZoom(percent / 100);
+    zoomInput.value = zoomText();
+  };
+  // El clic que da el foco selecciona todo el valor (si no, el cursor se coloca en medio
+  // y lo que se escribe se mezcla con el porcentaje anterior).
+  let focusingClick = false;
+  zoomInput.addEventListener('mousedown', () => { focusingClick = document.activeElement !== zoomInput; });
+  zoomInput.addEventListener('mouseup', event => {
+    if (focusingClick) { event.preventDefault(); zoomInput.select(); }
+    focusingClick = false;
+  });
+  zoomInput.addEventListener('focus', () => zoomInput.select());
+  zoomInput.addEventListener('input', () => { zoomTyped = true; });
+  zoomInput.addEventListener('blur', commitZoomInput);
+  zoomInput.addEventListener('keydown', event => {
+    if (event.key === 'Enter') { event.preventDefault(); commitZoomInput(); zoomInput.select(); }
+    else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); zoomTyped = false; zoomInput.value = zoomText(); zoomInput.blur(); }
+    else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+      event.preventDefault(); zoomTyped = false;
+      stepZoom(event.key === 'ArrowUp' ? 1.15 : 1 / 1.15);
+      zoomInput.value = zoomText(); zoomInput.select();
+    }
+  });
   const modeButtons = modes.map((label, index) => {
     const captions = ['1 Pág.', '2 Pág.', 'Al revés'];
     const glyphs = ['single', 'spread', 'reverse'] as const;
@@ -248,7 +288,7 @@ export async function createPlugin(container: HTMLElement, host: PluginHostConte
     button('', 'Última página', () => go(pages.length - 1), 'last'));
   const viewControls = group('Vista del documento', segmented, coverButton);
   const zoomControls = group('Zoom', button('', 'Alejar', () => stepZoom(1 / 1.15), 'minus'),
-    zoomSelect, button('', 'Acercar', () => stepZoom(1.15), 'plus'));
+    zoomBox, button('', 'Acercar', () => stepZoom(1.15), 'plus'));
   const rotationControls = group('Rotación',
     button('', 'Rotar página a la izquierda', () => rotatePage(current, -90), 'rotateLeft'),
     button('', 'Rotar página a la derecha', () => rotatePage(current, 90), 'rotateRight'));
@@ -347,6 +387,7 @@ export async function createPlugin(container: HTMLElement, host: PluginHostConte
     const percent = Math.round((views[current]?.scale ?? 1) * 100);
     customZoom.textContent = percent + '%';
     zoomSelect.value = typeof zoom === 'number' ? (zooms.includes(percent) ? String(percent) : 'custom') : zoom;
+    if (document.activeElement !== zoomInput || !zoomTyped) zoomInput.value = zoomText();
     modeButtons.forEach((entry, i) => entry.setAttribute('aria-pressed', String(i === mode)));
     coverButton.setAttribute('aria-pressed', String(mode !== 0 && cover));
     undoButton.disabled = !past.length || saving;

@@ -96,6 +96,15 @@
 .uvpdf-page-input, .uvpdf-select, .uvpdf-query {
   border-color: var(--uvpdf-edge); background: var(--uvpdf-surface); max-width: 100%;
 }
+.uvpdf-zoom { position: relative; display: inline-flex; }
+.uvpdf-zoom > .uvpdf-select { width: 100%; cursor: pointer; }
+/* Campo editable sobre el texto del desplegable; la flecha (derecha) sigue abriendo la lista. */
+.uvpdf-root .uvpdf-zoom-input {
+  position: absolute; inset: 1px 26px 1px 1px; min-width: 0; min-height: 0; padding: 0 8px; border: 0;
+  border-radius: 7px 0 0 7px; color: inherit; background: var(--uvpdf-surface); font-variant-numeric: tabular-nums;
+}
+.uvpdf-root .uvpdf-zoom-input:focus-visible { outline: none; }
+.uvpdf-zoom:focus-within > .uvpdf-select { border-color: var(--uvpdf-accent); box-shadow: 0 0 0 1px var(--uvpdf-accent); }
 .uvpdf-page-input { width: 42px; text-align: center; appearance: textfield; padding-inline: 3px; }
 .uvpdf-page-input::-webkit-inner-spin-button { appearance: none; }
 .uvpdf-total, .uvpdf-counter { white-space: nowrap; color: var(--uvpdf-muted); font-variant-numeric: tabular-nums; }
