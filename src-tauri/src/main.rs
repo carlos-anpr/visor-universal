@@ -8,7 +8,8 @@ mod protocol;
 mod share;
 mod state;
 
-use std::path::PathBuf;
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
 use plugin_core::PluginRegistry;
@@ -68,6 +69,10 @@ fn main() {
                 }
             }));
             app.manage(ctx);
+            #[cfg(target_os = "linux")]
+            if let Some(window) = app.get_webview_window("main") {
+                connect_webkit_fullscreen(&window)?;
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -103,6 +108,8 @@ fn main() {
             commands::get_app_state,
             commands::save_app_state,
             commands::get_launch_args,
+            commands::get_platform,
+            commands::open_external_url,
             commands::set_window_theme,
             commands::list_sibling_files,
             commands::open_file_location,
@@ -121,6 +128,19 @@ fn main() {
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar Visor Universal");
+}
+
+#[cfg(target_os = "linux")]
+fn connect_webkit_fullscreen(window: &tauri::WebviewWindow) -> tauri::Result<()> {
+    use webkit2gtk::WebViewExt;
+
+    let enter_window = window.clone();
+    let leave_window = window.clone();
+    window.with_webview(move |webview| {
+        let view = webview.inner();
+        view.connect_enter_fullscreen(move |_| enter_window.set_fullscreen(true).is_ok());
+        view.connect_leave_fullscreen(move |_| leave_window.set_fullscreen(false).is_ok());
+    })
 }
 
 /// Rutas donde buscar plugins integrados (por orden de prioridad).
@@ -154,7 +174,10 @@ fn bundled_search_dirs(resource_dir: Option<PathBuf>) -> Vec<PathBuf> {
 const NEW_WINDOW_FLAG: &str = "--new-window";
 
 fn single_instance_enabled() -> bool {
-    let new_window = std::env::args_os().skip(1).any(|a| a == NEW_WINDOW_FLAG);
+    let new_window = std::env::args_os()
+        .skip(1)
+        .take_while(|arg| arg != "--")
+        .any(|arg| arg == NEW_WINDOW_FLAG);
     let custom_data = std::env::var_os("UV_DATA_DIR").is_some_and(|v| !v.is_empty());
     !new_window && !custom_data
 }
@@ -163,7 +186,7 @@ fn single_instance_enabled() -> bool {
 /// ventana principal al frente y pedir a la UI que abra los archivos recibidos.
 fn on_second_instance(app: &tauri::AppHandle, argv: Vec<String>, cwd: String) {
     use tauri::{Emitter, Manager};
-    let paths = files_from_argv(&argv, std::path::Path::new(&cwd));
+    let paths = files_from_argv(&argv, Path::new(&cwd));
     if let Some(w) = app.get_webview_window("main") {
         if w.is_minimized().unwrap_or(false) {
             let _ = w.unminimize();
@@ -178,27 +201,49 @@ fn on_second_instance(app: &tauri::AppHandle, argv: Vec<String>, cwd: String) {
 
 /// Archivos existentes de un `argv` completo (el primero es el ejecutable); las rutas
 /// relativas se resuelven respecto a `cwd` de la instancia que las recibió.
-fn files_from_argv(argv: &[String], cwd: &std::path::Path) -> Vec<String> {
-    argv.iter()
+fn files_from_argv(argv: impl IntoIterator<Item = impl AsRef<OsStr>>, cwd: &Path) -> Vec<String> {
+    let mut options = true;
+    argv.into_iter()
         .skip(1)
-        .filter(|a| !a.starts_with("--"))
-        .map(PathBuf::from)
-        .map(|p| if p.is_absolute() { p } else { cwd.join(p) })
-        .filter(|p| p.is_file())
-        .map(|p| std::path::absolute(&p).unwrap_or(p))
-        .map(|p| p.to_string_lossy().into_owned())
+        .filter_map(|arg| {
+            let arg = arg.as_ref();
+            if options && arg == "--" {
+                options = false;
+                return None;
+            }
+            if options && arg.as_encoded_bytes().starts_with(b"-") && arg != "-" {
+                return None;
+            }
+            let path = argument_path(arg)?;
+            Some(if path.is_absolute() { path } else { cwd.join(path) })
+        })
+        .filter(|path| path.is_file())
+        .filter_map(|path| std::path::absolute(path).ok())
+        .map(|path| path.to_string_lossy().into_owned())
         .collect()
 }
 
-/// Archivos existentes pasados por línea de comandos (rutas absolutas).
+fn argument_path(arg: &OsStr) -> Option<PathBuf> {
+    if let Some(raw) = arg.to_str() {
+        if let Some((scheme, _)) = raw.split_once("://").filter(|(scheme, _)| {
+            scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+                && scheme.bytes().all(|c| c.is_ascii_alphanumeric() || b"+.-".contains(&c))
+        }) {
+            if !scheme.eq_ignore_ascii_case("file") {
+                return None;
+            }
+            let url = tauri::Url::parse(raw).ok()?;
+            if url.host_str().is_some_and(|host| !host.eq_ignore_ascii_case("localhost")) {
+                return None;
+            }
+            return url.to_file_path().ok();
+        }
+    }
+    Some(PathBuf::from(arg))
+}
+
 fn collect_launch_args() -> Vec<String> {
-    std::env::args_os()
-        .skip(1)
-        .map(PathBuf::from)
-        .filter(|p| p.is_file())
-        .map(|p| std::path::absolute(&p).unwrap_or(p))
-        .map(|p| p.to_string_lossy().into_owned())
-        .collect()
+    files_from_argv(std::env::args_os(), &std::env::current_dir().unwrap_or_default())
 }
 
 #[cfg(test)]
@@ -216,5 +261,36 @@ mod tests {
             .iter().map(|s| s.to_string()).collect();
         let got = files_from_argv(&argv, t.path());
         assert_eq!(got, vec![t.path().join("a.png").to_string_lossy().into_owned(), abs]);
+    }
+
+    #[test]
+    fn argv_acepta_uris_locales_y_fin_de_opciones() {
+        let directory = tempfile::tempdir().unwrap();
+        let local = directory.path().join("con espacios ñ #.pdf");
+        let flag_filename = directory.path().join("--new-window");
+        std::fs::write(&local, b"pdf").unwrap();
+        std::fs::write(&flag_filename, b"pdf").unwrap();
+        std::fs::write(directory.path().join("-x"), b"argumento antes de --").unwrap();
+
+        let uri = tauri::Url::from_file_path(&local).unwrap();
+        let localhost_uri = uri.as_str().replacen("file://", "file://localhost", 1);
+        let remote_uri = uri.as_str().replacen("file://", "file://otro-host", 1);
+        let argv = [
+            "visor-universal",
+            "--new-window",
+            "-x",
+            uri.as_str(),
+            &localhost_uri,
+            &remote_uri,
+            "smb://otro-host/documento.pdf",
+            "https://example.com/documento.pdf",
+            "--",
+            "--new-window",
+        ];
+
+        assert_eq!(
+            files_from_argv(argv, directory.path()),
+            [local.to_string_lossy(), local.to_string_lossy(), flag_filename.to_string_lossy()]
+        );
     }
 }

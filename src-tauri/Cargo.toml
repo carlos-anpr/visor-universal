@@ -23,12 +23,12 @@ plugin-core.workspace = true
 zip.workspace = true
 png = "0.18"
 tauri-plugin-single-instance = "2"
+dirs.workspace = true
+tempfile.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_DataExchange", "Win32_System_Memory"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.19"
-
-[dev-dependencies]
-tempfile.workspace = true
+webkit2gtk = "=3.1.0"

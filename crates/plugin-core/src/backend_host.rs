@@ -21,8 +21,7 @@ pub fn resolve_backend_executable(install_dir: &Path, manifest: &PluginManifest)
         .as_ref()
         .ok_or_else(|| PluginError::Backend(format!("el plugin «{}» no declara backend", manifest.id)))?;
     let rel = spec
-        .windows_x64
-        .as_deref()
+        .executable_for_platform()
         .ok_or_else(|| PluginError::Backend("no hay ejecutable para esta plataforma".into()))?;
     let rel = normalize_relative_path(rel)?;
     let base = install_dir

@@ -41,9 +41,11 @@ fn run(src: &Path, out: Option<PathBuf>) -> Result<(PathBuf, usize, PluginManife
     let manifest = PluginManifest::from_dir(src).map_err(|e| e.to_string())?;
     let mut required = vec![manifest.entry.clone()];
     required.extend(manifest.styles.iter().cloned());
+    let linux_backends: Vec<_> = manifest.backend.iter().flat_map(|backend| backend.linux_executables()).collect();
     if let Some(exe) = manifest.backend.as_ref().and_then(|b| b.windows_x64.clone()) {
         required.push(exe);
     }
+    required.extend(linux_backends.iter().map(|path| (*path).to_owned()));
     for r in &required {
         if !src.join(r).is_file() {
             return Err(format!("falta «{r}» (declarado en {MANIFEST_FILE})"));
@@ -56,6 +58,11 @@ fn run(src: &Path, out: Option<PathBuf>) -> Result<(PathBuf, usize, PluginManife
     let mut files = Vec::new();
     collect(src, src, &mut files, &out_abs)?;
     files.sort();
+    for executable in &linux_backends {
+        if files.binary_search_by(|path| path.as_str().cmp(executable)).is_err() {
+            return Err(format!("el backend Linux «{executable}» no es un archivo empaquetable"));
+        }
+    }
 
     if let Some(parent) = out.parent().filter(|p| !p.as_os_str().is_empty()) {
         fs::create_dir_all(parent).map_err(|e| format!("no se pudo crear «{}»: {e}", parent.display()))?;
@@ -69,7 +76,8 @@ fn run(src: &Path, out: Option<PathBuf>) -> Result<(PathBuf, usize, PluginManife
             .unix_permissions(0o644);
         for rel in &files {
             let data = fs::read(src.join(rel)).map_err(|e| format!("leyendo «{rel}»: {e}"))?;
-            z.start_file(rel.as_str(), opts).map_err(|e| e.to_string())?;
+            let mode = if linux_backends.contains(&rel.as_str()) { 0o755 } else { 0o644 };
+            z.start_file(rel.as_str(), opts.unix_permissions(mode)).map_err(|e| e.to_string())?;
             z.write_all(&data).map_err(|e| e.to_string())?;
         }
         z.finish().map_err(|e| e.to_string())?;

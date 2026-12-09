@@ -4062,6 +4062,7 @@ name = "visor-universal"
 version = "1.0.0"
 dependencies = [
  "base64 0.22.1",
+ "dirs 6.0.0",
  "gtk",
  "plugin-core",
  "png",
@@ -4072,6 +4073,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-single-instance",
  "tempfile",
+ "webkit2gtk",
  "windows-sys 0.61.2",
  "zip",
 ]
