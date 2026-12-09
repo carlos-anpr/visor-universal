@@ -117,7 +117,16 @@
 .uvcode-source .cm-gutters {
   color: var(--uvcode-muted); background: var(--uvcode-raised); border-inline-end: 1px solid var(--uvcode-divider);
 }
-.uvcode-source .cm-activeLine, .uvcode-source .cm-activeLineGutter { background: var(--uvcode-soft); }
+.uvcode-source .cm-activeLineGutter { background: var(--uvcode-soft); }
+/* La línea activa va por encima de la capa de selección: con un fondo opaco la tapaba
+   y no se veía lo seleccionado en esa línea. Tinte translúcido + selección más intensa. */
+.uvcode-source .cm-activeLine { background: color-mix(in srgb, var(--uvcode-accent) 7%, transparent); }
+.uvcode-root .uvcode-source .cm-editor > .cm-scroller > .cm-selectionLayer .cm-selectionBackground {
+  background: color-mix(in srgb, var(--uvcode-accent) 22%, transparent);
+}
+.uvcode-root .uvcode-source .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground {
+  background: color-mix(in srgb, var(--uvcode-accent) 34%, transparent);
+}
 .uvcode-source .cm-cursor { border-color: var(--uvcode-text); }
 .uvcode-source .cm-matchingBracket { background: var(--uvcode-soft); outline: 1px solid var(--uvcode-accent); }
 .uvcode-source .cm-foldGutter { padding-inline: 2px 3px; cursor: pointer; }
