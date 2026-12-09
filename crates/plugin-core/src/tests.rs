@@ -368,3 +368,80 @@ fn data_dir_por_variable_de_entorno() {
     std::env::remove_var("UV_DATA_DIR");
     assert!(default_data_dir().ends_with("VisorUniversal"));
 }
+
+#[test]
+fn valida_campos_de_backend_linux() {
+    let base = manifest_json("linux.plugin", "1", &["pdf"]);
+    let valid = base.replace(
+        "\"backend\":null",
+        r#""backend":{"linux_x64":"./bin/helper-x64","linux_arm64":"bin/helper-arm64"}"#,
+    );
+    let manifest = PluginManifest::from_json_str(&valid).unwrap();
+    let backend = manifest.backend.unwrap();
+    assert_eq!(
+        backend.linux_executables().collect::<Vec<_>>(),
+        ["bin/helper-x64", "bin/helper-arm64"]
+    );
+    for field in ["linux_x64", "linux_arm64"] {
+        let invalid = base.replace("\"backend\":null", &format!(r#""backend":{{"{field}":"../helper"}}"#));
+        assert!(matches!(PluginManifest::from_json_str(&invalid), Err(PluginError::InvalidManifest(_))));
+    }
+}
+
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[test]
+fn instala_y_ejecuta_backend_linux_desde_zip_y_carpeta() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let (temp, registry) = registry();
+    let src = plugin_dir_src(temp.path(), "linux.plugin", "1");
+    let manifest = manifest_json("linux.plugin", "1", &["pdf"]).replace(
+        "\"backend\":null",
+        r#""backend":{"windows_x64":"bin/helper.exe","linux_x64":"bin/helper-x64","linux_arm64":"bin/helper-arm64"}"#,
+    );
+    let script = b"#!/bin/sh\nread -r request\nprintf '%s\\n' '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\"pong\"}'\n";
+    let x64 = "bin/helper-x64";
+    let arm64 = "bin/helper-arm64";
+    let asset = "viewer.js";
+    fs::create_dir(src.join("bin")).unwrap();
+    fs::write(src.join("manifest.json"), &manifest).unwrap();
+    fs::write(src.join(x64), script).unwrap();
+    fs::write(src.join(arm64), script).unwrap();
+    fs::set_permissions(src.join(asset), fs::Permissions::from_mode(0o755)).unwrap();
+    let package = temp.path().join("linux.uvplugin");
+    write_zip(
+        &package,
+        &[
+            ("manifest.json", manifest.as_bytes()),
+            (asset, b"export default 1"),
+            ("viewer.css", b""),
+            (x64, script),
+            (arm64, script),
+        ],
+    );
+
+    let verify = |info: InstalledPluginInfo| {
+        let installed = Path::new(&info.install_dir);
+        let mode = |name| fs::metadata(installed.join(name)).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(x64), 0o755);
+        assert_eq!(mode(arm64), 0o755);
+        assert_eq!(mode(asset) & 0o111, 0);
+        let selected = if cfg!(target_arch = "x86_64") { x64 } else { arm64 };
+        assert_eq!(
+            backend_host::resolve_backend_executable(installed, &info.manifest).unwrap(),
+            installed.canonicalize().unwrap().join(selected)
+        );
+        assert_eq!(
+            backend_host::invoke_backend(
+                installed, &info.manifest, "ping", serde_json::Value::Null, std::time::Duration::from_secs(3)
+            ).unwrap(),
+            serde_json::json!("pong")
+        );
+    };
+    verify(registry.install_from_zip(&package).unwrap());
+    verify(registry.install_from_dir(&src).unwrap());
+
+    fs::remove_file(src.join(arm64)).unwrap();
+    assert!(matches!(registry.install_from_dir(&src), Err(PluginError::InvalidPackage(_))));
+    verify(registry.get_plugin("linux.plugin").unwrap());
+}

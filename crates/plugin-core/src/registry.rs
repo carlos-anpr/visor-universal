@@ -230,6 +230,7 @@ impl PluginRegistry {
             }
             let m = PluginManifest::from_dir(&staging)?;
             check_referenced_files(&staging, &m)?;
+            prepare_linux_backends(&staging, &m)?;
             Ok(m)
         })();
         match res {
@@ -255,7 +256,9 @@ impl PluginRegistry {
             }
         }
         let staging = self.new_staging_dir()?;
-        if let Err(e) = copy_dir_recursive(src_dir, &staging, 0) {
+        if let Err(e) = copy_dir_recursive(src_dir, &staging, 0)
+            .and_then(|()| prepare_linux_backends(&staging, &m))
+        {
             let _ = fs::remove_dir_all(&staging);
             return Err(e);
         }
@@ -449,6 +452,23 @@ fn check_referenced_files(dir: &Path, m: &PluginManifest) -> Result<()> {
     Ok(())
 }
 
+fn prepare_linux_backends(dir: &Path, manifest: &PluginManifest) -> Result<()> {
+    for relative in manifest.backend.iter().flat_map(|backend| backend.linux_executables()) {
+        let path = dir.join(relative);
+        if !path.is_file() {
+            return Err(PluginError::InvalidPackage(format!(
+                "falta el backend Linux «{relative}» declarado en el manifiesto"
+            )));
+        }
+        #[cfg(target_os = "linux")]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).ctx(&path)?;
+        }
+    }
+    Ok(())
+}
+
 // ---------- plugins integrados ----------
 
 enum Candidate {
@@ -588,6 +608,14 @@ fn copy_dir_recursive(src: &Path, dst: &Path, depth: usize) -> Result<()> {
             copy_dir_recursive(&ent.path(), &to, depth + 1)?;
         } else if ft.is_file() {
             fs::copy(ent.path(), &to).ctx(ent.path())?;
+            #[cfg(target_os = "linux")]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let permissions = fs::metadata(&to).ctx(&to)?.permissions();
+                if permissions.mode() & 0o7111 != 0 {
+                    fs::set_permissions(&to, fs::Permissions::from_mode(permissions.mode() & 0o666)).ctx(&to)?;
+                }
+            }
         }
     }
     Ok(())

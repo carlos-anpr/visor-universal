@@ -17,8 +17,33 @@ fn default_kind() -> String {
 pub struct BackendSpec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub windows_x64: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub linux_x64: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub linux_arm64: Option<String>,
     #[serde(default = "default_protocol")]
     pub protocol: String,
+}
+
+impl BackendSpec {
+    pub fn linux_executables(&self) -> impl Iterator<Item = &str> {
+        [self.linux_x64.as_deref(), self.linux_arm64.as_deref()].into_iter().flatten()
+    }
+
+    pub(crate) fn executable_for_platform(&self) -> Option<&str> {
+        #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+        { self.windows_x64.as_deref() }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        { self.linux_x64.as_deref() }
+        #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+        { self.linux_arm64.as_deref() }
+        #[cfg(not(any(
+            all(target_os = "windows", target_arch = "x86_64"),
+            all(target_os = "linux", target_arch = "x86_64"),
+            all(target_os = "linux", target_arch = "aarch64")
+        )))]
+        { None }
+    }
 }
 
 fn default_protocol() -> String {
@@ -145,10 +170,10 @@ impl PluginManifest {
                     b.protocol
                 )));
             }
-            if let Some(exe) = &b.windows_x64 {
-                b.windows_x64 = Some(normalize_relative_path(exe).map_err(|_| {
+            for exe in [&mut b.windows_x64, &mut b.linux_x64, &mut b.linux_arm64].into_iter().flatten() {
+                *exe = normalize_relative_path(exe).map_err(|_| {
                     PluginError::InvalidManifest(format!("ruta de backend insegura «{exe}»"))
-                })?);
+                })?;
             }
         }
         Ok(())

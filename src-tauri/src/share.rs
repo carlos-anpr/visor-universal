@@ -204,13 +204,14 @@ struct ShareInner {
 }
 
 impl ShareInner {
-    fn save_devices(&self) {
+    fn save_devices(&mut self, devices: Vec<StoredDevice>) -> Result<(), String> {
         if let Some(parent) = self.devices_path.parent() {
-            let _ = std::fs::create_dir_all(parent);
+            std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
         }
-        if let Ok(bytes) = serde_json::to_vec_pretty(&self.devices) {
-            let _ = fsio::write_atomic(&self.devices_path, &bytes);
-        }
+        let bytes = serde_json::to_vec_pretty(&devices).map_err(|error| error.to_string())?;
+        fsio::write_private_atomic(&self.devices_path, &bytes).map_err(|error| error.to_string())?;
+        self.devices = devices;
+        Ok(())
     }
 
     fn prune_expired(&mut self) {
@@ -289,10 +290,13 @@ impl ShareManager {
     pub fn new(data_dir: &Path) -> Self {
         let devices_path = data_dir.join("share-devices.json");
         let received_dir = default_received_dir(data_dir);
-        let devices: Vec<StoredDevice> = std::fs::read(&devices_path)
-            .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default();
+        let devices = match load_devices(&devices_path) {
+            Ok(devices) => devices,
+            Err(error) => {
+                eprintln!("[visor] no se pudieron leer los dispositivos emparejados: {error}");
+                Vec::new()
+            }
+        };
 
         Self {
             inner: Arc::new(Mutex::new(ShareInner {
@@ -485,7 +489,7 @@ impl ShareManager {
         let note = SharedNote {
             id: format!("note-{}", generate_token(1)),
             text,
-            from_device: "PC (Visor Universal)".into(),
+            from_device: local_device_name(),
             device_id,
             direction: "pc-to-device".into(),
             created_at_ms: now_ms(),
@@ -549,27 +553,27 @@ impl ShareManager {
             return Err("El nombre del dispositivo no puede estar vacío.".to_string());
         }
         let mut g = self.inner.lock().map_err(|_| "Estado bloqueado".to_string())?;
-        let dev = g
-            .devices
+        let mut devices = g.devices.clone();
+        let dev = devices
             .iter_mut()
             .find(|d| d.id == device_id)
             .ok_or_else(|| "Dispositivo no encontrado.".to_string())?;
         dev.name = clean.chars().take(48).collect();
-        g.save_devices();
+        g.save_devices(devices)?;
         g.notify_ui();
         Ok(g.status())
     }
 
     pub fn remove_device(&self, device_id: &str) -> Result<ShareStatus, String> {
         let mut g = self.inner.lock().map_err(|_| "Estado bloqueado".to_string())?;
-        let before = g.devices.len();
-        g.devices.retain(|d| d.id != device_id);
-        if g.devices.len() == before {
+        let mut devices = g.devices.clone();
+        devices.retain(|d| d.id != device_id);
+        if devices.len() == g.devices.len() {
             return Err("Dispositivo no encontrado.".to_string());
         }
+        g.save_devices(devices)?;
         g.clients.retain(|c| c.device_id != device_id);
         g.transfers.retain(|_, t| t.device_id != device_id);
-        g.save_devices();
         g.notify_ui();
         Ok(g.status())
     }
@@ -790,9 +794,6 @@ fn handle_pair(stream: &mut TcpStream, body: &[u8], inner: &Arc<Mutex<ShareInner
         return;
     }
 
-    // Consume el token de un solo uso.
-    g.pair_session = None;
-
     let clean_name: String = {
         let t = req.device_name.trim();
         if t.is_empty() {
@@ -805,14 +806,20 @@ fn handle_pair(stream: &mut TcpStream, body: &[u8], inner: &Arc<Mutex<ShareInner
     let device_id = format!("dev-{}", generate_token(1));
     let device_token = generate_token(3);
 
-    g.devices.push(StoredDevice {
+    let mut devices = g.devices.clone();
+    devices.push(StoredDevice {
         id: device_id.clone(),
         name: clean_name.clone(),
         token: device_token.clone(),
         created_at_ms: now,
         last_seen_ms: now,
     });
-    g.save_devices();
+    if let Err(error) = g.save_devices(devices) {
+        eprintln!("[visor] no se pudo guardar el emparejamiento: {error}");
+        write_json(stream, 500, &serde_json::json!({ "error": "Error en el servidor" }));
+        return;
+    }
+    g.pair_session = None;
     g.notify_ui();
 
     write_json(
@@ -826,62 +833,105 @@ fn handle_pair(stream: &mut TcpStream, body: &[u8], inner: &Arc<Mutex<ShareInner
     );
 }
 
-fn default_received_dir(data_dir: &Path) -> PathBuf {
-    #[cfg(test)]
-    {
-        return data_dir.join("received");
+fn load_devices(path: &Path) -> std::io::Result<Vec<StoredDevice>> {
+    let file = match std::fs::File::open(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error),
+    };
+    let metadata = file.metadata()?;
+    if !metadata.is_file() {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "el estado de dispositivos no es un archivo regular"));
     }
-    #[cfg(not(test))]
+    #[cfg(unix)]
     {
-        if let Some(home) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")) {
-            let downloads = PathBuf::from(home).join("Downloads");
-            if downloads.is_dir() {
-                return downloads.join("Visor Universal");
+        use std::os::unix::fs::PermissionsExt;
+
+        if metadata.permissions().mode() & 0o7777 != 0o600 {
+            if let Err(error) = file.set_permissions(std::fs::Permissions::from_mode(0o600)) {
+                eprintln!("[visor] no se pudo proteger el archivo de dispositivos: {error}");
             }
         }
-        data_dir.join("received")
     }
+    Ok(serde_json::from_reader(BufReader::new(file))?)
+}
+
+fn local_device_name() -> String {
+    #[cfg(target_os = "linux")]
+    let name = std::fs::read_to_string("/proc/sys/kernel/hostname").ok();
+    #[cfg(windows)]
+    let name = std::env::var("COMPUTERNAME").ok();
+    #[cfg(not(any(target_os = "linux", windows)))]
+    let name: Option<String> = None;
+
+    name.as_deref()
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .unwrap_or("PC (Visor Universal)")
+        .to_owned()
+}
+
+fn default_received_dir(data_dir: &Path) -> PathBuf {
+    #[cfg(all(not(test), target_os = "linux"))]
+    if let Some(downloads) = dirs::download_dir().filter(|path| path.is_absolute()) {
+        return downloads.join("Visor Universal");
+    }
+    #[cfg(all(not(test), not(target_os = "linux")))]
+    if let Some(home) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")) {
+        let downloads = PathBuf::from(home).join("Downloads");
+        if downloads.is_dir() {
+            return downloads.join("Visor Universal");
+        }
+    }
+
+    data_dir.join("received")
 }
 
 fn sanitize_received_filename(raw: &str) -> String {
-    let base = raw
-        .rsplit(|c| c == '/' || c == '\\')
-        .next()
-        .unwrap_or("")
-        .trim();
-    let mut clean: String = base
+    let base = raw.rsplit(['/', '\\']).next().unwrap_or("");
+    let clean: String = base
         .chars()
         .filter(|c| !c.is_control() && !matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*'))
         .collect();
-    clean = clean.trim_matches('.').trim().to_string();
+    let clean = clean.trim_matches(|c: char| c == '.' || c.is_whitespace());
     if clean.is_empty() {
-        "archivo-recibido".to_string()
+        "archivo-recibido".into()
     } else {
-        clean.chars().take(120).collect()
+        clean.to_owned()
     }
 }
 
-fn unique_destination_path(dir: &Path, file_name: &str) -> PathBuf {
-    let candidate = dir.join(file_name);
-    if !candidate.exists() {
-        return candidate;
+const MAX_RECEIVED_NAME_BYTES: usize = 120;
+
+fn truncate_utf8(text: &str, max_bytes: usize) -> &str {
+    let mut end = text.len().min(max_bytes);
+    while !text.is_char_boundary(end) {
+        end -= 1;
     }
-    let stem = Path::new(file_name)
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "archivo".to_string());
-    let ext = Path::new(file_name)
-        .extension()
-        .map(|e| format!(".{}", e.to_string_lossy()))
-        .unwrap_or_default();
-    for i in 2..=9999 {
-        let next = dir.join(format!("{stem} ({i}){ext}"));
-        if !next.exists() {
-            return next;
+    &text[..end]
+}
+
+fn publish_received(
+    mut temporary: tempfile::NamedTempFile,
+    directory: &Path,
+    name: &str,
+) -> std::io::Result<PathBuf> {
+    use std::io::{Error, ErrorKind};
+
+    let (stem, extension) = name.rfind('.').map_or((name, ""), |index| name.split_at(index));
+    for index in 1..=9999 {
+        let suffix = if index == 1 { String::new() } else { format!(" ({index})") };
+        // Conserva al menos el primer carácter del nombre y deja espacio al sufijo.
+        let extension = truncate_utf8(extension, MAX_RECEIVED_NAME_BYTES - suffix.len() - 4);
+        let stem = truncate_utf8(stem, MAX_RECEIVED_NAME_BYTES - suffix.len() - extension.len());
+        let target = directory.join(format!("{stem}{suffix}{extension}"));
+        match temporary.persist_noclobber(&target) {
+            Ok(_) => return Ok(target),
+            Err(error) if error.error.kind() == ErrorKind::AlreadyExists => temporary = error.file,
+            Err(error) => return Err(error.error),
         }
     }
-    dir.join(format!("{stem}-{}{ext}", now_ms()))
+    Err(Error::new(ErrorKind::AlreadyExists, "no queda un nombre disponible para el archivo recibido"))
 }
 
 fn handle_upload(
@@ -929,10 +979,7 @@ fn handle_upload(
     }
 
     let clean_name = sanitize_received_filename(raw_file_name);
-    let final_path = unique_destination_path(&received_dir, &clean_name);
-    let part_path = received_dir.join(format!(".part-{}", generate_token(1)));
-
-    let Ok(mut out_file) = std::fs::File::create(&part_path) else {
+    let Ok(mut out_file) = tempfile::Builder::new().prefix(".part-").tempfile_in(&received_dir) else {
         write_json(
             stream,
             500,
@@ -947,8 +994,6 @@ fn handle_upload(
         let want = (remaining as usize).min(buf.len());
         match reader.read(&mut buf[..want]) {
             Ok(0) | Err(_) => {
-                drop(out_file);
-                let _ = std::fs::remove_file(&part_path);
                 write_json(
                     stream,
                     400,
@@ -958,8 +1003,6 @@ fn handle_upload(
             }
             Ok(n) => {
                 if out_file.write_all(&buf[..n]).is_err() {
-                    drop(out_file);
-                    let _ = std::fs::remove_file(&part_path);
                     write_json(
                         stream,
                         500,
@@ -972,18 +1015,18 @@ fn handle_upload(
             }
         }
     }
-    let _ = out_file.flush();
-    drop(out_file);
-
-    if let Err(e) = std::fs::rename(&part_path, &final_path) {
-        let _ = std::fs::remove_file(&part_path);
-        write_json(
-            stream,
-            500,
-            &serde_json::json!({ "error": format!("No se pudo guardar el archivo: {e}") }),
-        );
-        return;
-    }
+    let final_path = match out_file
+        .as_file()
+        .sync_all()
+        .and_then(|()| publish_received(out_file, &received_dir, &clean_name))
+    {
+        Ok(path) => path,
+        Err(error) => {
+            eprintln!("[visor] no se pudo guardar el archivo recibido: {error}");
+            write_json(stream, 500, &serde_json::json!({ "error": "Error en el servidor" }));
+            return;
+        }
+    };
 
     if let Some(cb) = on_received {
         cb(final_path.clone(), device_name);
@@ -1811,7 +1854,7 @@ mod tests {
         assert_eq!(read_note(), first);
         let private = manager.send_note(Some("tablet".into()), "Private".into()).unwrap();
         let broadcast = manager.send_note(None, "https://example.com/\nSecond line".into()).unwrap();
-        assert_eq!(broadcast.from_device, "PC (Visor Universal)");
+        assert_eq!(broadcast.from_device, local_device_name());
         assert_eq!(broadcast.direction, "pc-to-device");
         assert_eq!(read_note(), broadcast);
 
@@ -1853,6 +1896,69 @@ mod tests {
         let mut resp = String::new();
         let _ = s.read_to_string(&mut resp);
         resp
+    }
+
+    #[test]
+    fn recepciones_concurrentes_conservan_todos_los_archivos() {
+        let directory = tempfile::tempdir().unwrap();
+        let name = sanitize_received_filename(&format!("{}.pdf", "é".repeat(150)));
+        let stem = truncate_utf8(name.strip_suffix(".pdf").unwrap(), MAX_RECEIVED_NAME_BYTES - 4);
+        let occupied = directory.path().join(format!("{stem}.pdf"));
+        std::fs::write(&occupied, b"anterior").unwrap();
+        let barrier = std::sync::Barrier::new(2);
+
+        let stored = std::thread::scope(|scope| {
+            let uploads: Vec<_> = [b"primero".as_slice(), b"segundo".as_slice()]
+                .into_iter()
+                .map(|contents| {
+                    let directory = directory.path();
+                    let name = &name;
+                    let barrier = &barrier;
+                    scope.spawn(move || {
+                        let mut temporary = tempfile::NamedTempFile::new_in(directory).unwrap();
+                        temporary.write_all(contents).unwrap();
+                        barrier.wait();
+                        (publish_received(temporary, directory, name).unwrap(), contents)
+                    })
+                })
+                .collect();
+            uploads.into_iter().map(|upload| upload.join().unwrap()).collect::<Vec<_>>()
+        });
+
+        assert_ne!(stored[0].0, stored[1].0);
+        for (path, contents) in stored {
+            assert_eq!(std::fs::read(&path).unwrap(), contents);
+            assert!(path.file_name().unwrap().to_str().unwrap().len() <= MAX_RECEIVED_NAME_BYTES);
+            assert_eq!(path.extension().unwrap(), "pdf");
+        }
+        assert_eq!(std::fs::read(occupied).unwrap(), b"anterior");
+        assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 3);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn dispositivos_privados_y_mutaciones_revertidas_si_falla_el_guardado() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let directory = tempfile::tempdir().unwrap();
+        let manager = ShareManager::new(directory.path());
+        add_test_device(&manager, "tablet");
+        manager.rename_device("tablet", "Guardado").unwrap();
+        let path = directory.path().join("share-devices.json");
+        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert_eq!(load_devices(&path).unwrap()[0].name, "Guardado");
+        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+
+        let invalid_path = directory.path().join("es-directorio");
+        std::fs::create_dir(&invalid_path).unwrap();
+        manager.inner.lock().unwrap().devices_path = invalid_path;
+        assert!(manager.rename_device("tablet", "No guardado").is_err());
+        assert!(manager.remove_device("tablet").is_err());
+        let state = manager.inner.lock().unwrap();
+        assert_eq!(state.devices.len(), 1);
+        assert_eq!(state.devices[0].name, "Guardado");
     }
 
     #[test]

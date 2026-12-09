@@ -55,12 +55,35 @@ fn clean_exts(exts: &[String]) -> Vec<String> {
         .collect()
 }
 
+fn dialog_extension(extension: &str) -> String {
+    #[cfg(target_os = "linux")]
+    {
+        let mut pattern = String::new();
+        for ch in extension.chars() {
+            if ch.is_ascii_alphabetic() {
+                pattern.push('[');
+                pattern.push(ch.to_ascii_lowercase());
+                pattern.push(ch.to_ascii_uppercase());
+                pattern.push(']');
+            } else {
+                pattern.push(ch);
+            }
+        }
+        pattern
+    }
+    #[cfg(not(target_os = "linux"))]
+    extension.to_owned()
+}
+
 fn apply_filters<R: tauri::Runtime>(
     mut b: tauri_plugin_dialog::FileDialogBuilder<R>,
     filters: &[FileFilter],
 ) -> tauri_plugin_dialog::FileDialogBuilder<R> {
     for f in filters {
-        let exts = clean_exts(&f.extensions);
+        let exts: Vec<_> = clean_exts(&f.extensions)
+            .into_iter()
+            .map(|extension| dialog_extension(&extension))
+            .collect();
         if exts.is_empty() {
             continue;
         }
@@ -113,12 +136,11 @@ pub async fn save_file_dialog(
 #[tauri::command]
 pub async fn open_plugin_package_dialog(window: WebviewWindow) -> CmdResult<Option<String>> {
     blocking(move || {
-        window
-            .dialog()
-            .file()
-            .set_title("Instalar plugin desde paquete")
-            .set_parent(&window)
-            .add_filter("Plugin de Visor Universal", &["uvplugin", "zip"])
+        let dialog = window.dialog().file().set_title("Instalar plugin desde paquete").set_parent(&window);
+        apply_filters(dialog, &[FileFilter {
+            name: "Plugin de Visor Universal".into(),
+            extensions: vec!["uvplugin".into(), "zip".into()],
+        }])
             .blocking_pick_file()
             .map(path_to_string)
             .transpose()
@@ -323,10 +345,65 @@ pub fn confirm_close_window(window: tauri::Window, ctx: State<'_, AppCtx>) -> Cm
 }
 
 #[tauri::command]
+pub fn get_platform() -> String {
+    std::env::consts::OS.to_owned()
+}
+
+fn parse_external_url(raw: &str) -> CmdResult<tauri::Url> {
+    let invalid = || "Solo se admiten URL http://, https:// y mailto: válidas.".to_owned();
+    if raw.chars().any(|c| c.is_control() || c.is_whitespace() || c == '\\') {
+        return Err(invalid());
+    }
+    let url = tauri::Url::parse(raw).map_err(|_| invalid())?;
+    let valid = match url.scheme() {
+        "http" | "https" => raw.split_once("://").is_some_and(|(scheme, address)| {
+            scheme.eq_ignore_ascii_case(url.scheme()) && !address.starts_with('/')
+        }) && url.has_host(),
+        "mailto" => !url.has_authority(),
+        _ => false,
+    };
+    if valid {
+        Ok(url)
+    } else {
+        Err(invalid())
+    }
+}
+
+#[tauri::command]
+pub async fn open_external_url(url: String) -> CmdResult<()> {
+    let url = parse_external_url(&url)?;
+    blocking(move || {
+        #[cfg(target_os = "linux")]
+        let mut opener = std::process::Command::new("xdg-open");
+        #[cfg(target_os = "macos")]
+        let mut opener = std::process::Command::new("open");
+        #[cfg(windows)]
+        let mut opener = {
+            let mut command = std::process::Command::new("rundll32.exe");
+            command.arg("url.dll,FileProtocolHandler");
+            command
+        };
+        #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+        return Err("Abrir enlaces no está disponible en este sistema.".into());
+
+        #[cfg(any(target_os = "linux", target_os = "macos", windows))]
+        match opener.arg(url.as_str()).status() {
+            Ok(status) if status.success() => Ok(()),
+            result => {
+                eprintln!("[visor] no se pudo abrir la URL: {result:?}");
+                Err("No se pudo abrir el enlace con la aplicación predeterminada.".into())
+            }
+        }
+    })
+    .await
+}
+
+#[tauri::command]
 pub fn set_window_theme(window: tauri::Window, theme: String) -> CmdResult<()> {
     let target = match theme.as_str() {
         "dark" => Some(tauri::Theme::Dark),
         "light" => Some(tauri::Theme::Light),
+        // "system" y los valores antiguos no reconocidos siguen la preferencia del sistema.
         _ => None,
     };
     window
@@ -724,6 +801,38 @@ pub async fn copy_image_to_clipboard(
 mod tests {
     use super::*;
     use std::io::Read;
+
+    #[test]
+    fn protocolos_permitidos_para_enlaces_externos() {
+        for url in [
+            "https://example.com/a?x=1",
+            "HTTP://example.com/",
+            "mailto:usuario@example.com?subject=Hola%20mundo",
+            "mailto:?subject=Hola",
+        ] {
+            assert!(parse_external_url(url).is_ok(), "{url}");
+        }
+        for url in [
+            "file:///tmp/documento",
+            "javascript:alert(1)",
+            "https:example.com",
+            "https:///example.com",
+            "https://",
+            "https://example.com/\n",
+            "mailto://example.com",
+            "--help",
+        ] {
+            assert!(parse_external_url(url).is_err(), "{url}");
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn filtros_gtk_aceptan_todas_las_cajas() {
+        assert_eq!(dialog_extension("pdf"), "[pP][dD][fF]");
+        assert_eq!(dialog_extension("uvplugin"), "[uU][vV][pP][lL][uU][gG][iI][nN]");
+        assert_eq!(dialog_extension("7z"), "7[zZ]");
+    }
 
     #[test]
     fn orden_natural_insensible_a_mayusculas() {
