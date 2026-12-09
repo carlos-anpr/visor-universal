@@ -52,7 +52,7 @@ test('tabla dinámica, gráficos y dashboard en Edge bajo CSP estricta', { timeo
   await once(server, 'listening');
   let browser;
   try {
-    browser = await chromium.launch({ channel: 'msedge', headless: true });
+    browser = await chromium.launch({ channel: process.env.UV_TEST_CHANNEL ?? (process.platform === 'win32' ? 'msedge' : 'chrome'), headless: true });
     const page = await browser.newPage({ viewport: { width: 1400, height: 900 }, reducedMotion: 'reduce' });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
@@ -87,6 +87,7 @@ test('tabla dinámica, gráficos y dashboard en Edge bajo CSP estricta', { timeo
       await page.evaluate(() => openSheet('/muestra-excel.xlsx'));
       await page.locator('.uvxls-tab', { hasText: 'Personal' }).click();
       await toolbar('Tabla dinámica').click();
+      await page.locator('.uvxla-pivot-controls select').first().waitFor();
       await pick(0, 'Departamento'); await pick(1, 'Estado'); await pick(2, 'Salario'); await pick(3, 'Suma');
       await page.locator('.uvxla-modal-footer .uvxla-primary').click();
       assert.equal(await page.locator('.uvxls-tab[aria-selected="true"]').textContent(), 'Dinámica - Departamento');

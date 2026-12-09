@@ -1,5 +1,6 @@
 import type ExcelJS from 'exceljs';
 import type { Cell, CellModel, CellValue, ImagePosition, RowModel, Style, WorkbookModel, Worksheet, WorksheetModel } from 'exceljs';
+import { repairWorkbookPackage } from './ooxml-repair.ts';
 import ModelWorkbook from 'exceljs/lib/doc/workbook.js';
 import enums from 'exceljs/lib/doc/enums.js';
 import { address, fromAddress, MAX_COL, MAX_ROW, rectangle } from './contract.ts';
@@ -141,7 +142,7 @@ export class Spreadsheet {
     const delimited = extension === 'csv' || extension === 'tsv';
     const legacyFormat = extension === 'xls' || extension === 'ods';
     const Workbook = delimited || legacyFormat ? ModelWorkbook : (await import('exceljs')).default.Workbook;
-    const book = new Workbook();
+    let book = new Workbook();
     let csv: CsvFormat | undefined;
     if (extension === 'csv' || extension === 'tsv') {
       const parsed = readCsv(bytes, extension);
@@ -168,7 +169,16 @@ export class Spreadsheet {
         for (const merge of input['!merges'] ?? []) sheet.mergeCellsWithoutStyle(merge.s.r + 1, merge.s.c + 1, merge.e.r + 1, merge.e.c + 1);
       }
     } else {
-      await book.xlsx.load(bytes.slice().buffer as unknown as ExcelJS.Buffer);
+      try {
+        await book.xlsx.load(bytes.slice().buffer as unknown as ExcelJS.Buffer);
+      } catch (error) {
+        // Paquetes válidos que exceljs no entiende (p. ej. dibujos sin prefijo xdr:): se
+        // normalizan y se reintenta una vez; si no había nada que reparar, el error original.
+        const repaired = await repairWorkbookPackage(bytes).catch(() => undefined);
+        if (!repaired) throw error;
+        book = new Workbook();
+        await book.xlsx.load(repaired.slice().buffer as unknown as ExcelJS.Buffer);
+      }
     }
     if (!book.worksheets.length) book.addWorksheet('Hoja 1');
     return new Spreadsheet(book, csv);

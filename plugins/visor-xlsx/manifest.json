@@ -2,7 +2,7 @@
   "apiVersion": "1.0",
   "id": "visor.xlsx",
   "name": "Visor Excel y CSV",
-  "version": "1.3.1",
+  "version": "1.3.2",
   "description": "Visor y editor visual de hojas de cálculo Excel (.xlsx, .xls, .ods) y CSV/TSV con fórmulas, coloreado por grupos, filtros, guardado con estilos, tablas dinámicas, gráficos y dashboard automático.",
   "author": "Visor Universal",
   "extensions": [
