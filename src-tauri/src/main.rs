@@ -32,7 +32,8 @@ fn main() {
         .setup(move |app| {
             use tauri::Manager;
             let registry = PluginRegistry::new(&data_dir)?;
-            match registry.ensure_bundled_plugins(&bundled_search_dirs()) {
+            let resource_dir = app.path().resource_dir().ok();
+            match registry.ensure_bundled_plugins(&bundled_search_dirs(resource_dir)) {
                 Ok(ids) if !ids.is_empty() => eprintln!("[visor] plugins integrados instalados: {ids:?}"),
                 Ok(_) => {}
                 Err(e) => eprintln!("[visor] error instalando plugins integrados: {e}"),
@@ -123,10 +124,19 @@ fn main() {
 }
 
 /// Rutas donde buscar plugins integrados (por orden de prioridad).
-fn bundled_search_dirs() -> Vec<PathBuf> {
+/// `resource_dir` es la carpeta de recursos de Tauri: junto al ejecutable en Windows y
+/// en la instalación portátil, `/usr/lib/<producto>/` en los paquetes `.deb`/`.rpm`
+/// y la equivalente dentro de un AppImage.
+fn bundled_search_dirs(resource_dir: Option<PathBuf>) -> Vec<PathBuf> {
     let mut v = Vec::new();
     if let Some(exe_dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(PathBuf::from)) {
         v.push(exe_dir.join("bundled-plugins"));
+    }
+    if let Some(res) = resource_dir {
+        let dir = res.join("bundled-plugins");
+        if !v.contains(&dir) {
+            v.push(dir);
+        }
     }
     if let Ok(cwd) = std::env::current_dir() {
         v.push(cwd.join("plugins").join("visor-pdf").join("dist"));

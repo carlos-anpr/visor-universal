@@ -1,0 +1,46 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "mainBinaryName": "visor-universal",
+  "bundle": {
+    "targets": ["deb", "rpm", "appimage"],
+    "category": "Office",
+    "shortDescription": "Visor y editor de documentos ligero y extensible por plugins",
+    "longDescription": "PDF, Word, Excel, PowerPoint, eBooks, Markdown, código e imágenes en un único ejecutable nativo. Sin Office, sin Adobe y sin internet.",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.png"],
+    "resources": { "../dist-plugins/*.uvplugin": "bundled-plugins/" },
+    "fileAssociations": [
+      { "ext": ["pdf"], "mimeType": "application/pdf", "role": "Viewer" },
+      { "ext": ["docx"], "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "role": "Editor" },
+      { "ext": ["doc"], "mimeType": "application/msword", "role": "Viewer" },
+      { "ext": ["rtf"], "mimeType": "application/rtf", "role": "Viewer" },
+      { "ext": ["xlsx", "xlsm"], "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "role": "Editor" },
+      { "ext": ["xls"], "mimeType": "application/vnd.ms-excel", "role": "Viewer" },
+      { "ext": ["ods"], "mimeType": "application/vnd.oasis.opendocument.spreadsheet", "role": "Viewer" },
+      { "ext": ["csv"], "mimeType": "text/csv", "role": "Editor" },
+      { "ext": ["tsv"], "mimeType": "text/tab-separated-values", "role": "Editor" },
+      { "ext": ["pptx"], "mimeType": "application/vnd.openxmlformats-officedocument.presentationml.presentation", "role": "Viewer" },
+      { "ext": ["ppsx"], "mimeType": "application/vnd.openxmlformats-officedocument.presentationml.slideshow", "role": "Viewer" },
+      { "ext": ["epub"], "mimeType": "application/epub+zip", "role": "Viewer" },
+      { "ext": ["fb2"], "mimeType": "application/x-fictionbook+xml", "role": "Viewer" },
+      { "ext": ["cbz"], "mimeType": "application/vnd.comicbook+zip", "role": "Viewer" },
+      { "ext": ["md", "markdown"], "mimeType": "text/markdown", "role": "Editor" },
+      { "ext": ["txt", "log"], "mimeType": "text/plain", "role": "Editor" },
+      { "ext": ["json"], "mimeType": "application/json", "role": "Editor" },
+      { "ext": ["xml"], "mimeType": "application/xml", "role": "Editor" },
+      { "ext": ["yaml", "yml"], "mimeType": "application/x-yaml", "role": "Editor" },
+      { "ext": ["toml"], "mimeType": "application/toml", "role": "Editor" },
+      { "ext": ["svg"], "mimeType": "image/svg+xml", "role": "Viewer" },
+      { "ext": ["png"], "mimeType": "image/png", "role": "Viewer" },
+      { "ext": ["jpg", "jpeg"], "mimeType": "image/jpeg", "role": "Viewer" },
+      { "ext": ["webp"], "mimeType": "image/webp", "role": "Viewer" },
+      { "ext": ["gif"], "mimeType": "image/gif", "role": "Viewer" },
+      { "ext": ["bmp"], "mimeType": "image/bmp", "role": "Viewer" },
+      { "ext": ["avif"], "mimeType": "image/avif", "role": "Viewer" },
+      { "ext": ["uvplugin"], "mimeType": "application/x-visor-uvplugin", "role": "Editor", "description": "Plugin de Visor Universal" }
+    ],
+    "linux": {
+      "deb": { "depends": ["libwebkit2gtk-4.1-0", "libgtk-3-0"] },
+      "rpm": { "depends": ["webkit2gtk4.1", "gtk3"] }
+    }
+  }
+}

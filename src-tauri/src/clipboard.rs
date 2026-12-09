@@ -9,6 +9,9 @@
 //!
 //! La construcción de los bloques binarios es pura y se prueba en cualquier SO;
 //! solo la escritura en el portapapeles es específica de Windows.
+//!
+//! En Linux (`copy_image_linux`) se ofrece `image/png` + el archivo como
+//! `x-special/gnome-copied-files` y `text/uri-list` mediante el portapapeles de GTK.
 
 use std::path::{Path, PathBuf};
 
@@ -53,6 +56,7 @@ pub fn decode_png_rgba(png_bytes: &[u8]) -> Result<Rgba, String> {
 
 /// Bloque `CF_DIB`: `BITMAPINFOHEADER` (40 bytes, 32 bpp, `BI_RGB`, alto positivo =
 /// *bottom-up*) seguido de las filas BGRA empezando por la de abajo.
+#[cfg_attr(target_os = "linux", allow(dead_code))]
 pub fn build_dib(img: &Rgba) -> Vec<u8> {
     let (w, h) = (img.width as usize, img.height as usize);
     let image_size = w * h * 4;
@@ -78,6 +82,7 @@ pub fn build_dib(img: &Rgba) -> Vec<u8> {
 
 /// Bloque `CF_HDROP`: `DROPFILES` (20 bytes, `pFiles = 20`, `fWide = 1`) + rutas
 /// UTF-16LE terminadas en NUL y un NUL final adicional.
+#[cfg_attr(target_os = "linux", allow(dead_code))]
 pub fn build_hdrop(paths: &[&Path]) -> Vec<u8> {
     let mut out = Vec::new();
     out.extend_from_slice(&20u32.to_le_bytes()); // pFiles
@@ -97,7 +102,10 @@ pub fn build_hdrop(paths: &[&Path]) -> Vec<u8> {
 
 /// Nombre de archivo seguro para Windows a partir del nombre sugerido, siempre `.png`.
 pub fn clean_png_name(file_name: Option<&str>) -> String {
-    let raw = file_name.map(|n| Path::new(n.trim()).file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default())
+    // El nombre sugerido puede venir con ruta de Windows o POSIX: se corta por ambos
+    // separadores (en Unix `Path::file_name` no trata `\` como separador).
+    let raw = file_name
+        .map(|n| n.trim().rsplit(['/', '\\']).next().unwrap_or("").to_string())
         .unwrap_or_default();
     let stem = match raw.rsplit_once('.') {
         Some((s, _)) if !s.is_empty() => s.to_string(),
@@ -142,6 +150,7 @@ pub fn resolve_drop_file(png_bytes: &[u8], file_name: Option<&str>, source_path:
 }
 
 /// Copia la imagen al portapapeles. Devuelve la ruta del archivo puesto en `CF_HDROP`.
+#[cfg(not(target_os = "linux"))]
 pub fn copy_image(png_bytes: &[u8], file_name: Option<&str>, source_path: Option<&str>, owner: Option<isize>) -> Result<String, String> {
     let img = decode_png_rgba(png_bytes)?;
     let dib = build_dib(&img);
@@ -220,9 +229,91 @@ fn write_clipboard(dib: &[u8], png_bytes: &[u8], hdrop: &[u8], owner: Option<isi
     result
 }
 
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(target_os = "linux")))]
 fn write_clipboard(_dib: &[u8], _png: &[u8], _hdrop: &[u8], _owner: Option<isize>) -> Result<(), String> {
-    Err("Copiar imágenes al portapapeles solo está disponible en Windows".into())
+    Err("Copiar imágenes al portapapeles no está disponible en este sistema".into())
+}
+
+/// URI `file://` de una ruta absoluta con los bytes fuera de RFC 3986 escapados
+/// (también `'`, para poder incrustarla en literales GVariant de `gdbus`).
+pub fn file_uri(path: &Path) -> String {
+    #[cfg(unix)]
+    let bytes: Vec<u8> = {
+        use std::os::unix::ffi::OsStrExt;
+        path.as_os_str().as_bytes().to_vec()
+    };
+    #[cfg(not(unix))]
+    let bytes: Vec<u8> = path.to_string_lossy().replace('\\', "/").into_bytes();
+    let mut out = String::from("file://");
+    if !bytes.starts_with(b"/") {
+        out.push('/');
+    }
+    for b in bytes {
+        if b.is_ascii_alphanumeric() || b"-._~/".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+/// Linux (GTK, X11 y Wayland): ofrece la imagen como `image/png` y el archivo como
+/// `x-special/gnome-copied-files` + `text/uri-list`, de modo que `Ctrl+V` pega la
+/// imagen en GIMP, LibreOffice o el navegador y el archivo en Nautilus/Dolphin.
+/// GTK exige el hilo principal: se despacha con `run_on_main_thread` y se espera
+/// el resultado. Devuelve la ruta del archivo ofrecido.
+#[cfg(target_os = "linux")]
+pub fn copy_image_linux<R: tauri::Runtime>(
+    window: &tauri::WebviewWindow<R>,
+    png_bytes: Vec<u8>,
+    file_name: Option<&str>,
+    source_path: Option<&str>,
+) -> Result<String, String> {
+    decode_png_rgba(&png_bytes)?; // valida antes de tocar el portapapeles
+    let file = resolve_drop_file(&png_bytes, file_name, source_path, &temp_clip_dir())?;
+    let uri = file_uri(&file);
+    let (tx, rx) = std::sync::mpsc::channel();
+    window
+        .run_on_main_thread(move || {
+            let _ = tx.send(gtk_set_image(png_bytes, uri));
+        })
+        .map_err(|e| format!("No se pudo acceder al portapapeles: {e}"))?;
+    rx.recv_timeout(std::time::Duration::from_secs(10))
+        .map_err(|_| "El portapapeles no respondió".to_string())??;
+    Ok(file.to_string_lossy().into_owned())
+}
+
+#[cfg(target_os = "linux")]
+fn gtk_set_image(png_bytes: Vec<u8>, uri: String) -> Result<(), String> {
+    use gtk::{gdk, TargetEntry, TargetFlags};
+    const PNG: u32 = 0;
+    const GNOME_FILES: u32 = 1;
+    const URI_LIST: u32 = 2;
+    let targets = [
+        TargetEntry::new("image/png", TargetFlags::empty(), PNG),
+        TargetEntry::new("x-special/gnome-copied-files", TargetFlags::empty(), GNOME_FILES),
+        TargetEntry::new("text/uri-list", TargetFlags::empty(), URI_LIST),
+    ];
+    let clipboard = gtk::Clipboard::get(&gdk::SELECTION_CLIPBOARD);
+    let ok = clipboard.set_with_data(&targets, move |_, sel, info| {
+        let target = sel.target();
+        match info {
+            PNG => sel.set(&target, 8, &png_bytes),
+            GNOME_FILES => sel.set(&target, 8, format!("copy\n{uri}").as_bytes()),
+            _ => sel.set(&target, 8, format!("{uri}\r\n").as_bytes()),
+        }
+    });
+    if !ok {
+        return Err("No se pudo escribir en el portapapeles".into());
+    }
+    // Permite que un gestor de portapapeles conserve el contenido al cerrar la app
+    // (NULL/0 = todos los formatos ofrecidos).
+    {
+        use gtk::glib::translate::ToGlibPtr;
+        unsafe { gtk::ffi::gtk_clipboard_set_can_store(clipboard.to_glib_none().0, std::ptr::null(), 0) };
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -312,5 +403,12 @@ mod tests {
         let r = resolve_drop_file(&png_bytes, Some("Mi foto?.webp"), Some("C:/no/existe.png"), &tmp).unwrap();
         assert_eq!(r, tmp.join("Mi foto_.png"));
         assert_eq!(std::fs::read(&r).unwrap(), png_bytes);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn uri_de_archivo_escapada() {
+        assert_eq!(file_uri(Path::new("/tmp/a b/ñ'x#.png")), "file:///tmp/a%20b/%C3%B1%27x%23.png");
+        assert_eq!(file_uri(Path::new("/home/u/foto-1_v2.~.png")), "file:///home/u/foto-1_v2.~.png");
     }
 }

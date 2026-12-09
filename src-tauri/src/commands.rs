@@ -459,11 +459,30 @@ pub async fn open_file_location(path: String) -> CmdResult<()> {
 
         #[cfg(all(unix, not(target_os = "macos")))]
         {
-            let _ = select_file;
-            std::process::Command::new("xdg-open")
-                .arg(&dir)
-                .spawn()
-                .map_err(|e| format!("No se pudo abrir el gestor de archivos: {e}"))?;
+            // Primero el estándar freedesktop `FileManager1.ShowItems` (Nautilus, Dolphin,
+            // Nemo, Caja, Thunar…), que abre la carpeta con el archivo seleccionado.
+            // Si no hay gestor que lo implemente, `xdg-open` de la carpeta.
+            let shown = std::process::Command::new("gdbus")
+                .args([
+                    "call", "--session", "--timeout", "5",
+                    "--dest", "org.freedesktop.FileManager1",
+                    "--object-path", "/org/freedesktop/FileManager1",
+                    "--method", if select_file { "org.freedesktop.FileManager1.ShowItems" } else { "org.freedesktop.FileManager1.ShowFolders" },
+                ])
+                .arg(format!("['{}']", crate::clipboard::file_uri(if select_file { &abs } else { &dir })))
+                .arg("")
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status()
+                .is_ok_and(|s| s.success());
+            if !shown {
+                std::process::Command::new("xdg-open")
+                    .arg(&dir)
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .spawn()
+                    .map_err(|e| format!("No se pudo abrir el gestor de archivos: {e}"))?;
+            }
         }
 
         Ok(())
@@ -681,10 +700,7 @@ pub async fn copy_image_to_clipboard(
     #[cfg(windows)]
     let owner = window.hwnd().ok().map(|h| h.0 as isize);
     #[cfg(not(windows))]
-    let owner = {
-        let _ = &window;
-        None
-    };
+    let owner: Option<isize> = None;
     blocking(move || {
         let b64 = match base64_png.find("base64,") {
             Some(i) if base64_png.starts_with("data:") => &base64_png[i + 7..],
@@ -693,6 +709,12 @@ pub async fn copy_image_to_clipboard(
         let bytes = base64::engine::general_purpose::STANDARD
             .decode(b64.trim())
             .map_err(|e| format!("Datos base64 inválidos: {e}"))?;
+        #[cfg(target_os = "linux")]
+        {
+            let _ = owner;
+            crate::clipboard::copy_image_linux(&window, bytes, file_name.as_deref(), source_path.as_deref())
+        }
+        #[cfg(not(target_os = "linux"))]
         crate::clipboard::copy_image(&bytes, file_name.as_deref(), source_path.as_deref(), owner)
     })
     .await
