@@ -18,11 +18,11 @@
   --uvcode-danger: var(--uv-danger, #a52531);
   --uvcode-valid: #176345;
   --uvcode-zoom: 1;
-  --uvcode-mono: "Cascadia Code", "Cascadia Mono", Consolas, monospace;
+  --uvcode-mono: "Cascadia Code", "Cascadia Mono", Consolas, "Noto Sans Mono", "Liberation Mono", "DejaVu Sans Mono", monospace;
   position: relative; display: flex; flex-direction: column; isolation: isolate;
   width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden;
   color: var(--uvcode-text); background: var(--uvcode-bg);
-  font: 13px/1.35 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  font: 13px/1.35 "Segoe UI Variable", "Segoe UI", system-ui, "Noto Sans", Cantarell, "Liberation Sans", "DejaVu Sans", sans-serif;
 }
 .uvcode-root[data-theme="dark"] {
   --uvcode-bg: var(--uv-bg, #0d1117);
@@ -236,7 +236,7 @@
   border-radius: 6px;
   background: transparent;
   color: inherit;
-  font: 12px/1.45 var(--uvcode-mono, Consolas, monospace);
+  font: 12px/1.45 var(--uvcode-mono, Consolas, "Noto Sans Mono", "Liberation Mono", "DejaVu Sans Mono", monospace);
   text-align: left;
   cursor: pointer;
 }
@@ -287,6 +287,6 @@
   html:has(.uvcode-print), body:has(> .uvcode-print) { height: auto !important; overflow: visible !important; }
   body:has(> .uvcode-print) > :not(.uvcode-print) { display: none !important; }
   .uvcode-print { display: block; color: #141414; background: white; }
-  .uvcode-print-title { margin: 0 0 8pt; font: 600 16pt "Segoe UI", sans-serif; }
-  .uvcode-print-source { font: 10pt/1.45 Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; }
+  .uvcode-print-title { margin: 0 0 8pt; font: 600 16pt "Segoe UI", system-ui, "Noto Sans", Cantarell, "Liberation Sans", "DejaVu Sans", sans-serif; }
+  .uvcode-print-source { font: 10pt/1.45 Consolas, "Noto Sans Mono", "Liberation Mono", "DejaVu Sans Mono", monospace; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; }
 }

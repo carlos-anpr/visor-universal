@@ -28,7 +28,7 @@
   overflow: hidden;
   color: var(--ue-ui-text);
   background: var(--ue-ui-bg);
-  font: 13px/1.4 var(--uv-font, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif);
+  font: 13px/1.4 var(--uv-font, "Segoe UI Variable", "Segoe UI", system-ui, "Noto Sans", Cantarell, "Liberation Sans", "DejaVu Sans", sans-serif);
   outline: none;
 }
 .uv-epub[data-ui-theme="dark"] {
@@ -59,8 +59,8 @@
   --ue-mark: rgba(255, 214, 10, 0.3);
   --ue-mark-current: rgba(255, 150, 30, 0.65);
 }
-.uv-epub[data-font="sans"] { --ue-font: var(--uv-font, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif); }
-.uv-epub[data-font="mono"] { --ue-font: var(--uv-mono, "Cascadia Code", Consolas, monospace); }
+.uv-epub[data-font="sans"] { --ue-font: var(--uv-font, "Segoe UI Variable Text", "Segoe UI", system-ui, "Noto Sans", Cantarell, "Liberation Sans", "DejaVu Sans", sans-serif); }
+.uv-epub[data-font="mono"] { --ue-font: var(--uv-mono, "Cascadia Code", Consolas, "Noto Sans Mono", "Liberation Mono", "DejaVu Sans Mono", monospace); }
 .uv-epub[data-width="narrow"] { --ue-width: 32em; }
 .uv-epub[data-width="wide"] { --ue-width: 60em; }
 .uv-epub[data-line-height="compact"] { --ue-line: 1.4; }
@@ -322,7 +322,7 @@
 .uv-epub-content hr { border: 0; border-top: 1px solid var(--ue-page-rule); margin: 1.5em 0; }
 .uv-epub-content table { border-collapse: collapse; max-width: 100%; }
 .uv-epub-content td, .uv-epub-content th { padding: 4px 8px; border: 1px solid var(--ue-page-rule); }
-.uv-epub-content pre, .uv-epub-content code { font-family: var(--uv-mono, Consolas, monospace); font-size: 0.88em; }
+.uv-epub-content pre, .uv-epub-content code { font-family: var(--uv-mono, Consolas, "Noto Sans Mono", "Liberation Mono", "DejaVu Sans Mono", monospace); font-size: 0.88em; }
 .uv-epub-content pre { white-space: pre-wrap; padding: 0.8em; border-radius: 6px; background: var(--ue-page-rule); }
 .uv-epub-content .uv-epub-missing-image, .uv-epub-content .uv-epub-missing { color: var(--ue-page-muted); font-style: italic; }
 /* FictionBook */
@@ -508,7 +508,7 @@
   gap: 14px;
   margin: 3.2em 0 2.2em;
   color: var(--ue-page-muted);
-  font: 600 12px/1.3 var(--uv-font, "Segoe UI", system-ui, sans-serif);
+  font: 600 12px/1.3 var(--uv-font, "Segoe UI", system-ui, "Noto Sans", Cantarell, "Liberation Sans", "DejaVu Sans", sans-serif);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   text-align: center;

@@ -20,7 +20,7 @@ await Promise.all([
   build({
     absWorkingDir:fileURLToPath(root),entryPoints:['src/viewer.ts'],
     outfile:'dist/viewer.js',bundle:true,minify:true,platform:'browser',
-    format:'esm',target:'chrome120',plugins:[zipCsp],loader:{'.css':'text'},
+    format:'esm',target:['chrome120','safari17'],plugins:[zipCsp],loader:{'.css':'text'},
   }),
   copyFile(new URL('manifest.json',root),new URL('dist/manifest.json',root)),
   copyFile(new URL('src/viewer.css',root),new URL('dist/viewer.css',root)),

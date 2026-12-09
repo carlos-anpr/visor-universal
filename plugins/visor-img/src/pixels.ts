@@ -126,7 +126,7 @@ export function paint(context: CanvasRenderingContext2D, item: Annotation) {
 
   if (tool === 'text') {
     const size = Math.max(12, weight * 5);
-    context.font = `600 ${size}px "Segoe UI", sans-serif`;
+    context.font = `600 ${size}px "Segoe UI", system-ui, "Noto Sans", Cantarell, "Liberation Sans", "DejaVu Sans", sans-serif`;
     context.textBaseline = 'top';
     text.split('\n').forEach((line, index) => {
       context.fillText(line, from.x, from.y + index * size * 1.2);

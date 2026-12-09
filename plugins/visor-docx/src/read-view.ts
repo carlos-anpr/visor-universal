@@ -11,7 +11,7 @@ const options = {
 };
 
 const appearance = `
-.uvdocx-doc-wrapper { background: transparent !important; padding: 18px !important; align-items: flex-start !important; width: max-content; min-width: 100%; box-sizing: border-box; font: 11pt/normal Calibri, Arial, sans-serif }
+.uvdocx-doc-wrapper { background: transparent !important; padding: 18px !important; align-items: flex-start !important; width: max-content; min-width: 100%; box-sizing: border-box; font: 11pt/normal Calibri, Carlito, Arial, "Liberation Sans", "DejaVu Sans", sans-serif }
 .uvdocx-doc-wrapper > section.uvdocx-doc { margin-inline: auto; margin-bottom: 22px !important; box-shadow: var(--uvdocx-paper-shadow, 0 8px 28px #0f172a24) !important; border-radius: 3px; flex: none }
 .uvdocx-doc-wrapper > section.uvdocx-doc:last-child { margin-bottom: 0 !important }
 .uvdocx-doc a[href] { text-decoration: underline; cursor: pointer }

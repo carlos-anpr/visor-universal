@@ -47,7 +47,7 @@ await Promise.all([
   copyFile('manifest.json', 'dist/manifest.json'),
   build({
     entryPoints: ['src/viewer.ts'], outdir: 'dist', bundle: true, minify: true,
-    format: 'esm', splitting: true, chunkNames: 'chunks/[name]-[hash]', target: 'chrome120',
+    format: 'esm', splitting: true, chunkNames: 'chunks/[name]-[hash]', target: ['chrome120', 'safari17'],
     plugins: [{ name: 'export-css', setup(builder) {
       builder.onResolve({ filter: /^virtual:export-css$/ }, args => ({ path: args.path, namespace: 'inline-css' }));
       builder.onLoad({ filter: /.*/, namespace: 'inline-css' }, () => ({ contents: exportCss, loader: 'text' }));

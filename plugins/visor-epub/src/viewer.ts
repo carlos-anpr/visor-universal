@@ -7,6 +7,13 @@ import { searchChapters } from './search.js';
 import type { SearchMatch } from './search.js';
 import { escapeHtml, safeId } from './html.js';
 
+const openExternal = (url: string) => {
+  const invoke = (window as { __TAURI__?: { core?: { invoke?: (command: string, args?: unknown) => Promise<unknown> } } })
+    .__TAURI__?.core?.invoke;
+  if (invoke) void invoke('open_external_url', { url }).catch(() => window.open(url, '_blank', 'noopener,noreferrer'));
+  else window.open(url, '_blank', 'noopener,noreferrer');
+};
+
 /* ------------------------------------------------------------------ */
 /* Preferencias y posición de lectura                                  */
 /* ------------------------------------------------------------------ */
@@ -1547,7 +1554,7 @@ export function createPlugin(container: HTMLElement, host: PluginHostContext): P
     if (link.dataset.external) {
       const url = link.dataset.external;
       if (/^(https?:|mailto:)/i.test(url)) {
-        window.open(url, '_blank', 'noopener,noreferrer');
+        openExternal(url);
       }
       return true;
     }

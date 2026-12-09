@@ -6,7 +6,7 @@
   --hl-comment: #6e7781; --hl-keyword: #cf222e; --hl-string: #0a3069; --hl-number: #0550ae; --hl-title: #8250df;
   --hl-builtin: #953800; --hl-attr: #0550ae; --hl-add-bg: #dafbe1; --hl-add: #116329; --hl-del-bg: #ffebe9; --hl-del: #82071e;
   --note: #0969da; --tip: #1a7f37; --important: #8250df; --warning: #9a6700; --caution: #cf222e;
-  font-family: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  font-family: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, "Noto Sans", Cantarell, "Liberation Sans", "DejaVu Sans", sans-serif;
   font-size: 16px; line-height: 1.6; color: var(--md-fg); word-wrap: break-word;
 }
 .uvmd-root[data-theme="dark"] .uvmd-markdown-body {
@@ -48,7 +48,7 @@
 .uvmd-markdown-body mark { background: var(--md-mark); color: inherit; padding: 0.1em 0.25em; border-radius: 3px; }
 .uvmd-markdown-body sub, .uvmd-markdown-body sup { font-size: 0.75em; line-height: 0; }
 .uvmd-markdown-body kbd {
-  display: inline-block; padding: 2px 6px; font: 0.8em "Cascadia Mono", Consolas, monospace; line-height: 1.2; color: var(--md-fg);
+  display: inline-block; padding: 2px 6px; font: 0.8em "Cascadia Mono", Consolas, "Noto Sans Mono", "Liberation Mono", "DejaVu Sans Mono", monospace; line-height: 1.2; color: var(--md-fg);
   background: var(--md-kbd-bg); border: 1px solid var(--md-border); border-bottom-width: 2px; border-radius: 4px; vertical-align: middle;
 }
 .uvmd-markdown-body blockquote { padding: 0 1em; color: var(--md-quote); border-left: 0.25em solid var(--md-border); }
@@ -60,7 +60,7 @@
 .uvmd-markdown-body .front-matter pre { margin: 0; background: transparent; padding: 0; color: var(--md-muted); font-size: 0.85em; }
 
 /* codigo */
-.uvmd-markdown-body code, .uvmd-markdown-body pre, .uvmd-markdown-body tt { font-family: "Cascadia Mono", "Cascadia Code", Consolas, "Courier New", monospace; }
+.uvmd-markdown-body code, .uvmd-markdown-body pre, .uvmd-markdown-body tt { font-family: "Cascadia Mono", "Cascadia Code", Consolas, "Noto Sans Mono", "Liberation Mono", "DejaVu Sans Mono", "Courier New", monospace; }
 .uvmd-markdown-body :not(pre) > code { padding: 0.15em 0.4em; font-size: 85%; background: var(--md-code-bg); border-radius: 6px; }
 .uvmd-markdown-body pre { padding: 16px; overflow: auto; font-size: 85%; line-height: 1.45; background: var(--md-bg-soft); border-radius: 0 0 8px 8px; margin: 0; }
 .uvmd-markdown-body pre code { padding: 0; font-size: 100%; background: transparent; white-space: pre; }

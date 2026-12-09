@@ -270,7 +270,7 @@ function font(ctx: Context, dom: HTMLElement, props: (Element | undefined)[], fa
   const get = (name: string) => props.map(item => attr(item,name)).find(Boolean);
   const face = props.map(item => attr(child(item,'latin'),'typeface')).find(Boolean) ?? fallback;
   const family = face.startsWith('+') ? attr(child(child(child(ctx.theme,'fontScheme'),face.startsWith('+mj')?'majorFont':'minorFont'),'latin'),'typeface') : face;
-  dom.style.fontFamily = (family ? '"'+family.replace(/["\\\r\n]/g,'')+'", ' : '')+'Arial, sans-serif';
+  dom.style.fontFamily = (family ? '"'+family.replace(/["\\\r\n]/g,'')+'", ' : '')+'Arial, "Liberation Sans", "DejaVu Sans", sans-serif';
   dom.style.fontSize = ((Number(get('sz')) || 1800)/100)+'pt';
   if (get('b')) dom.style.fontWeight = on(get('b')!) ? 'bold' : 'normal';
   if (get('i')) dom.style.fontStyle = on(get('i')!) ? 'italic' : 'normal';

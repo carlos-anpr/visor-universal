@@ -15,7 +15,7 @@
   overflow: hidden;
   color: var(--uvppt-ink);
   background: var(--uvppt-bg);
-  font: 13px/1.35 "Segoe UI Variable", "Segoe UI", sans-serif;
+  font: 13px/1.35 "Segoe UI Variable", "Segoe UI", system-ui, "Noto Sans", Cantarell, "Liberation Sans", "DejaVu Sans", sans-serif;
 }
 .uvppt-viewer[data-theme="dark"] {
   --uvppt-bg: var(--uv-bg, #171a22);
@@ -184,7 +184,7 @@
   transform-origin: 0 0;
   background: #fff;
   color: #000;
-  font: 18pt/1.15 Arial, sans-serif;
+  font: 18pt/1.15 Arial, "Liberation Sans", "DejaVu Sans", sans-serif;
   text-align: start;
 }
 .uvppt-canvas * { box-sizing: border-box; }
@@ -233,7 +233,7 @@
   overflow: hidden;
   background: #000;
   color: #fff;
-  font: 13px/1.35 "Segoe UI Variable","Segoe UI",sans-serif;
+  font: 13px/1.35 "Segoe UI Variable","Segoe UI",system-ui,"Noto Sans",Cantarell,"Liberation Sans","DejaVu Sans",sans-serif;
   outline: none;
   width: 100%;
   height: 100%;

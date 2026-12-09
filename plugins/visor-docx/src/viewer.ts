@@ -14,7 +14,16 @@ const docxFilter = [{ name: 'Documento Word (.docx)', extensions: ['docx'] }];
 const htmlFilter = [{ name: 'HTML', extensions: ['html', 'htm'] }];
 const basename = (path: string) => path.split(/[\\/]/).at(-1) || 'documento.docx';
 const zoomLevels = [50, 75, 100, 125, 150, 175, 200];
-const pathKey = (path: string) => path.replace(/[\\/]+/g, '/').toLowerCase();
+const pathKey = (path: string) => {
+  const posix = path.replace(/[\\/]+/g, '/');
+  return /^(?:[a-z]:|\/\/)/i.test(posix) ? posix.toLowerCase() : posix;
+};
+const openExternal = (url: string) => {
+  const invoke = (window as { __TAURI__?: { core?: { invoke?: (command: string, args?: unknown) => Promise<unknown> } } })
+    .__TAURI__?.core?.invoke;
+  if (invoke) void invoke('open_external_url', { url }).catch(() => window.open(url, '_blank', 'noopener,noreferrer'));
+  else window.open(url, '_blank', 'noopener,noreferrer');
+};
 let serial = 0;
 type Spot = { index: number; from: number; to: number };
 type Revision = { xml: string; spot?: Spot };
@@ -656,6 +665,8 @@ export async function createPlugin(container: HTMLElement, host: PluginHostConte
     if (href.startsWith('#')) {
       const destination = shadow.getElementById(href.slice(1));
       if (destination instanceof HTMLElement) navigate(destination, true);
+    } else if (/^(?:https?:|mailto:)/i.test(href)) {
+      openExternal(href);
     } else if (navigator.clipboard) {
       void navigator.clipboard.writeText(href).then(() => host.notify('Vínculo copiado.', 'success'),
         () => host.notify('No se pudo copiar el vínculo.', 'error'));

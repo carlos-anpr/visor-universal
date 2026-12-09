@@ -5,7 +5,7 @@ import { dirname } from 'node:path';
 
 const absWorkingDir = fileURLToPath(new URL('../', import.meta.url));
 const file = path => new URL('../' + path, import.meta.url);
-const bundle = { absWorkingDir, bundle: true, minify: true, platform: 'browser', target: 'chrome120' };
+const bundle = { absWorkingDir, bundle: true, minify: true, platform: 'browser', target: ['chrome120', 'safari17'] };
 const internalScroll = {
   name: 'codemirror-internal-scroll',
   setup(context) {
