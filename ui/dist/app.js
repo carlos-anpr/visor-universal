@@ -48,8 +48,11 @@
     return extension ? `.${extension}` : "sin extensión";
   }
   function samePath(a, b) {
-    const normalize = (value) => value.replace(/\\/g, "/").replace(/\/+$/, "");
-    return normalize(a).toLowerCase() === normalize(b).toLowerCase();
+    const normalize = (value) => {
+      const posix = value.replace(/\\/g, "/").replace(/\/+$/, "");
+      return /^(?:[a-z]:|\/\/)/i.test(posix) ? posix.toLowerCase() : posix;
+    };
+    return normalize(a) === normalize(b);
   }
   function humanList(items) {
     if (items.length === 0) {
@@ -640,13 +643,19 @@
   }
 
   // src/plugin-loader.ts
-  var IS_WINDOWS = typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent);
+  var hostIsWindows = typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent);
+  function setHostPlatform(os) {
+    const value = typeof os === "string" ? os.trim().toLowerCase() : "";
+    if (value === "windows" || value === "linux" || value === "macos") {
+      hostIsWindows = value === "windows";
+    }
+  }
   function pluginAssetUrl(pluginId, relPath) {
     const encodedId = encodeURIComponent(pluginId);
     const clean = relPath.replace(/\\/g, "/").replace(/^\/+/, "");
     const encodedPath = clean.split("/").filter((segment) => segment.length > 0).map((segment) => encodeURIComponent(segment)).join("/");
     const suffix = encodedPath ? `/${encodedPath}` : "/";
-    return IS_WINDOWS ? `http://uvplugin.localhost/${encodedId}${suffix}` : `uvplugin://localhost/${encodedId}${suffix}`;
+    return hostIsWindows ? `http://uvplugin.localhost/${encodedId}${suffix}` : `uvplugin://localhost/${encodedId}${suffix}`;
   }
   var cacheEpochs = /* @__PURE__ */ new Map();
   function invalidatePluginCache(pluginId) {
@@ -2089,6 +2098,15 @@ Aceptar = Guardar todos y salir`
       };
       this.handleClick = (event) => {
         const target = event.target;
+        const link = target?.closest("a[href]");
+        if (link) {
+          const href = link.getAttribute("href") ?? "";
+          if (/^(?:https?:|mailto:)/i.test(href)) {
+            event.preventDefault();
+            void this.openExternal(href);
+            return;
+          }
+        }
         const button = target?.closest("[data-action]");
         if (!button || this.busy) {
           return;
@@ -2264,6 +2282,13 @@ Aceptar = Guardar todos y salir`
         this.host.notify("Texto copiado al portapapeles.", "success");
       } catch {
         this.host.notify("No se pudo copiar el texto.", "warning");
+      }
+    }
+    async openExternal(url) {
+      try {
+        await this.host.openExternal(url);
+      } catch (error) {
+        this.host.notify(`No se pudo abrir el enlace: ${String(error)}`, "error");
       }
     }
     renderNotes() {
@@ -3717,6 +3742,7 @@ Aceptar = Guardar todos y salir`
   var collapsingGroupTimers = /* @__PURE__ */ new Map();
   var tabGroupsRestored = false;
   var systemQuery;
+  var lastWindowTheme = null;
   var tabSequence = 0;
   var refreshSequence = 0;
   var persistTimer = null;
@@ -3767,7 +3793,9 @@ Aceptar = Guardar todos y salir`
     wireNewDocumentMenu();
     wireTabsNavigation();
     wireTabDragReorder();
-    wireDomDragAndDrop();
+    if (!hasTauri()) {
+      wireDomDragAndDrop();
+    }
     installKeyboardShortcuts();
     installBeforeUnload();
     window.addEventListener("resize", () => {
@@ -3801,6 +3829,7 @@ Aceptar = Guardar todos y salir`
       removeDevice: (deviceId) => invoke("share_remove_device", { deviceId }),
       sendNote: (text, deviceId) => invoke("share_send_note", { text, deviceId: deviceId ?? null }),
       getNotes: () => invoke("share_get_notes"),
+      openExternal: (url) => invoke("open_external_url", { url }),
       notify
     });
     commandPalette = new CommandPaletteUI(modalRootEl, {
@@ -3834,8 +3863,22 @@ Aceptar = Guardar todos y salir`
     updateTitle();
     void bootstrap();
   }
+  async function detectHostPlatform() {
+    if (!hasTauri()) {
+      return;
+    }
+    try {
+      const platform = await invoke("get_platform");
+      if (typeof platform === "string") {
+        setHostPlatform(platform);
+      }
+    } catch (error) {
+      console.warn("El host no informó de su plataforma; se usa el userAgent.", error);
+    }
+  }
   async function bootstrap() {
     try {
+      await detectHostPlatform();
       await installOpenFilesListener();
       await installCloseRequestedListener();
       await installShareUpdatedListener();
@@ -5391,8 +5434,12 @@ Aceptar = Guardar todos y salir`
     themeToggleBtn.title = themeLabel;
     themeToggleBtn.setAttribute("aria-label", themeLabel);
     themeToggleBtn.setAttribute("aria-pressed", String(isDark));
-    if (hasTauri()) {
-      void invoke("set_window_theme", { theme: effective }).catch(() => void 0);
+    const windowTheme = mode === "system" ? "system" : mode;
+    if (hasTauri() && windowTheme !== lastWindowTheme) {
+      lastWindowTheme = windowTheme;
+      void invoke("set_window_theme", { theme: windowTheme }).catch(() => {
+        lastWindowTheme = null;
+      });
     }
     if (changed && notifyPlugins) {
       for (const tab of state.tabs) {
@@ -5718,7 +5765,9 @@ Aceptar = Guardar todos y salir`
     if (typeof window.requestIdleCallback === "function") {
       window.requestIdleCallback(() => callback(), { timeout: 1500 });
     } else {
-      window.setTimeout(callback, 120);
+      window.requestAnimationFrame(() => {
+        window.setTimeout(callback, 400);
+      });
     }
   }
   async function buildPrewarmQueue(generation) {
@@ -6130,7 +6179,8 @@ Grupo: ${group.title.trim() || "Sin nombre"}` : tab.filePath;
     }
   }
   function pathKey(filePath) {
-    return filePath.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+    const posix = filePath.replace(/\\/g, "/").replace(/\/+$/, "");
+    return /^(?:[a-z]:|\/\/)/i.test(posix) ? posix.toLowerCase() : posix;
   }
   function prefetchFile(filePath) {
     const key = pathKey(filePath);
@@ -7067,6 +7117,13 @@ Grupo: ${group.title.trim() || "Sin nombre"}` : tab.filePath;
       }
       const key = event.key;
       const lower = key.toLowerCase();
+      if (!event.shiftKey && lower === "q") {
+        event.preventDefault();
+        if (hasTauri()) {
+          void handleCloseRequested();
+        }
+        return;
+      }
       if (newDocMenuOpen && !(!event.shiftKey && lower === "n")) {
         closeNewDocumentMenu();
       }

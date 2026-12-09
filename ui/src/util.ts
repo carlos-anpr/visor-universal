@@ -53,9 +53,19 @@ export function extensionLabel(extension: string): string {
   return extension ? `.${extension}` : 'sin extensión';
 }
 
+/**
+ * Compara rutas de archivo del host.
+ *
+ * Windows (NTFS) no distingue mayúsculas, pero ext4/btrfs/XFS (Linux) sí: allí
+ * `/x/Foto.JPG` y `/x/foto.jpg` son ficheros distintos, así que solo se pliegan
+ * las mayúsculas en rutas con forma de Windows (letra de unidad o UNC).
+ */
 export function samePath(a: string, b: string): boolean {
-  const normalize = (value: string) => value.replace(/\\/g, '/').replace(/\/+$/, '');
-  return normalize(a).toLowerCase() === normalize(b).toLowerCase();
+  const normalize = (value: string) => {
+    const posix = value.replace(/\\/g, '/').replace(/\/+$/, '');
+    return /^(?:[a-z]:|\/\/)/i.test(posix) ? posix.toLowerCase() : posix;
+  };
+  return normalize(a) === normalize(b);
 }
 
 export function humanList(items: string[]): string {

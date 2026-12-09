@@ -44,6 +44,8 @@ export interface ShareUIHost {
   removeDevice(deviceId: string): Promise<ShareStatus>;
   sendNote(text: string, deviceId?: string | null): Promise<SharedNote>;
   getNotes(): Promise<SharedNote[]>;
+  /** Abre un enlace externo con el navegador del sistema. */
+  openExternal(url: string): Promise<void>;
   notify(message: string, level?: 'info' | 'success' | 'warning' | 'error'): void;
 }
 
@@ -194,6 +196,20 @@ export class ShareDevicesUI {
 
   private readonly handleClick = (event: Event): void => {
     const target = event.target as HTMLElement | null;
+
+    // Un `<a target="_blank">` no abre nada en WebKitGTK (no hay manejador de
+    // ventanas nuevas) y, si se dejara pasar, navegaría dentro del visor. Se
+    // delega en el host para abrirlo con el navegador del sistema.
+    const link = target?.closest<HTMLAnchorElement>('a[href]');
+    if (link) {
+      const href = link.getAttribute('href') ?? '';
+      if (/^(?:https?:|mailto:)/i.test(href)) {
+        event.preventDefault();
+        void this.openExternal(href);
+        return;
+      }
+    }
+
     const button = target?.closest<HTMLButtonElement>('[data-action]');
     if (!button || this.busy) {
       return;
@@ -290,6 +306,14 @@ export class ShareDevicesUI {
       this.host.notify('Texto copiado al portapapeles.', 'success');
     } catch {
       this.host.notify('No se pudo copiar el texto.', 'warning');
+    }
+  }
+
+  private async openExternal(url: string): Promise<void> {
+    try {
+      await this.host.openExternal(url);
+    } catch (error) {
+      this.host.notify(`No se pudo abrir el enlace: ${String(error)}`, 'error');
     }
   }
 
