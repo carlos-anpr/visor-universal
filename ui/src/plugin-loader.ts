@@ -6,13 +6,30 @@ import type {
 } from './types.js';
 import { errorMessage } from './ipc.js';
 
-const IS_WINDOWS =
+/**
+ * Plataforma del host. Arranca con la detección por userAgent, que queda solo
+ * como respaldo, y se sobreescribe con la que informa el host mediante
+ * `setHostPlatform()` antes de instanciar plugins.
+ */
+let hostIsWindows =
   typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent);
+
+/**
+ * Fija la plataforma del host ("linux" | "windows" | "macos").
+ * Cualquier otro valor se ignora y se conserva la detección por userAgent.
+ */
+export function setHostPlatform(os: string): void {
+  const value = typeof os === 'string' ? os.trim().toLowerCase() : '';
+  if (value === 'windows' || value === 'linux' || value === 'macos') {
+    hostIsWindows = value === 'windows';
+  }
+}
 
 /**
  * Construye la URL de un recurso de plugin.
  * En Windows/Tauri v2 los esquemas personalizados se exponen como
- * http://uvplugin.localhost/<plugin-id>/<ruta>.
+ * http://uvplugin.localhost/<plugin-id>/<ruta>; en Linux y macOS, como
+ * uvplugin://localhost/<plugin-id>/<ruta>.
  */
 export function pluginAssetUrl(pluginId: string, relPath: string): string {
   const encodedId = encodeURIComponent(pluginId);
@@ -23,7 +40,7 @@ export function pluginAssetUrl(pluginId: string, relPath: string): string {
     .map((segment) => encodeURIComponent(segment))
     .join('/');
   const suffix = encodedPath ? `/${encodedPath}` : '/';
-  return IS_WINDOWS
+  return hostIsWindows
     ? `http://uvplugin.localhost/${encodedId}${suffix}`
     : `uvplugin://localhost/${encodedId}${suffix}`;
 }

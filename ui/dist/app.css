@@ -31,9 +31,13 @@
   --uv-scrollbar: rgba(0, 0, 0, 0.24);
   --uv-hover-overlay: rgba(0, 0, 0, 0.04);
   --uv-active-overlay: rgba(0, 0, 0, 0.07);
-  --uv-font: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system,
-    "Helvetica Neue", Arial, sans-serif;
-  --uv-mono: "Cascadia Code", "Cascadia Mono", Consolas, "Courier New", monospace;
+  /* Pilas con respaldo Linux: Segoe UI/Cascadia solo existen en Windows; en
+     WebKitGTK se cae a Noto Sans (sans por defecto), Cantarell o Liberation. */
+  --uv-font: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui,
+    "Noto Sans", Cantarell, "Ubuntu Sans", "Liberation Sans", "DejaVu Sans", "Helvetica Neue",
+    Arial, sans-serif;
+  --uv-mono: "Cascadia Code", "Cascadia Mono", Consolas, "Ubuntu Sans Mono", "Noto Sans Mono",
+    "Liberation Mono", "DejaVu Sans Mono", "Courier New", monospace;
 
   --uv-file-pdf: #c02b2b;
   --uv-file-word: #2b579a;

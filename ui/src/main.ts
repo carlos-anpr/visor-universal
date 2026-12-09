@@ -33,7 +33,7 @@ import {
   plural,
   samePath
 } from './util.js';
-import { PluginLoader } from './plugin-loader.js';
+import { PluginLoader, setHostPlatform } from './plugin-loader.js';
 import { HostContext } from './host-sdk.js';
 import { notify } from './toast.js';
 import { showConfirm, showExitDialog, showSaveDiscardCancel } from './dialogs.js';
@@ -219,6 +219,8 @@ const collapsingGroupTimers = new Map<string, number>();
 let tabGroupsRestored = false;
 
 let systemQuery!: MediaQueryList;
+/** Último tema enviado a la ventana nativa (para no repetir ni realimentar matchMedia). */
+let lastWindowTheme: string | null = null;
 let tabSequence = 0;
 let refreshSequence = 0;
 let persistTimer: number | null = null;
@@ -297,7 +299,12 @@ function boot(): void {
   wireNewDocumentMenu();
   wireTabsNavigation();
   wireTabDragReorder();
-  wireDomDragAndDrop();
+  // El arrastre nativo (tauri://drag-drop) es el único que entrega rutas: en
+  // WebKitGTK `File.path` no existe, así que el fallback DOM solo sirve para
+  // el modo navegador, donde no hay host nativo.
+  if (!hasTauri()) {
+    wireDomDragAndDrop();
+  }
   installKeyboardShortcuts();
   installBeforeUnload();
   window.addEventListener('resize', () => {
@@ -335,6 +342,7 @@ function boot(): void {
     sendNote: (text, deviceId) =>
       invoke<SharedNote>('share_send_note', { text, deviceId: deviceId ?? null }),
     getNotes: () => invoke<SharedNote[]>('share_get_notes'),
+    openExternal: (url) => invoke<void>('open_external_url', { url }),
     notify
   });
 
@@ -373,8 +381,29 @@ function boot(): void {
   void bootstrap();
 }
 
+/**
+ * Pregunta al host su plataforma para construir las URL de los plugins con el
+ * esquema correcto (http://uvplugin.localhost en Windows, uvplugin:// en el
+ * resto). Si el host es antiguo y no expone `get_platform`, se conserva la
+ * detección por userAgent del cargador y todo sigue funcionando como antes.
+ */
+async function detectHostPlatform(): Promise<void> {
+  if (!hasTauri()) {
+    return;
+  }
+  try {
+    const platform = await invoke<unknown>('get_platform');
+    if (typeof platform === 'string') {
+      setHostPlatform(platform);
+    }
+  } catch (error) {
+    console.warn('El host no informó de su plataforma; se usa el userAgent.', error);
+  }
+}
+
 async function bootstrap(): Promise<void> {
   try {
+    await detectHostPlatform();
     await installOpenFilesListener();
     await installCloseRequestedListener();
     await installShareUpdatedListener();
@@ -2204,8 +2233,16 @@ function applyTheme(mode: ThemeMode, notifyPlugins = true): void {
   themeToggleBtn.title = themeLabel;
   themeToggleBtn.setAttribute('aria-label', themeLabel);
   themeToggleBtn.setAttribute('aria-pressed', String(isDark));
-  if (hasTauri()) {
-    void invoke('set_window_theme', { theme: effective }).catch(() => undefined);
+  // La ventana nativa sigue al modo elegido: con "sistema" se manda "system"
+  // (no el efectivo) para que GTK y WebView2 sigan al escritorio y
+  // `prefers-color-scheme` no quede congelado. Solo se envía cuando cambia,
+  // de modo que un evento de matchMedia nunca realimente el ciclo.
+  const windowTheme = mode === 'system' ? 'system' : mode;
+  if (hasTauri() && windowTheme !== lastWindowTheme) {
+    lastWindowTheme = windowTheme;
+    void invoke('set_window_theme', { theme: windowTheme }).catch(() => {
+      lastWindowTheme = null;
+    });
   }
 
   if (changed && notifyPlugins) {
@@ -2611,7 +2648,11 @@ function whenIdle(callback: () => void): void {
   if (typeof window.requestIdleCallback === 'function') {
     window.requestIdleCallback(() => callback(), { timeout: 1500 });
   } else {
-    window.setTimeout(callback, 120);
+    // WebKitGTK no implementa requestIdleCallback: se espera a que termine el
+    // primer pintado y se deja un margen para no competir con él.
+    window.requestAnimationFrame(() => {
+      window.setTimeout(callback, 400);
+    });
   }
 }
 
@@ -3117,8 +3158,14 @@ async function fetchFileMeta(filePath: string, silent: boolean): Promise<FileMet
   }
 }
 
+/**
+ * Clave de comparación de rutas para cachés de precarga y conjuntos de rutas
+ * abiertas. Solo se pliegan mayúsculas en rutas de Windows: en Linux varios
+ * ficheros pueden diferenciarse únicamente en mayúsculas.
+ */
 function pathKey(filePath: string): string {
-  return filePath.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+  const posix = filePath.replace(/\\/g, '/').replace(/\/+$/, '');
+  return /^(?:[a-z]:|\/\/)/i.test(posix) ? posix.toLowerCase() : posix;
 }
 
 /**
@@ -4105,6 +4152,11 @@ async function installNativeDragAndDrop(): Promise<void> {
   });
 }
 
+/**
+ * Arrastrar y soltar por eventos DOM para el **modo navegador** (sin Tauri).
+ * Con host nativo se usa `installNativeDragAndDrop()`, que es el único que
+ * entrega rutas de fichero: `File.path` no existe fuera de Chromium/Electron.
+ */
 function wireDomDragAndDrop(): void {
   const hasFiles = (event: DragEvent): boolean =>
     Array.from(event.dataTransfer?.types ?? []).includes('Files');
@@ -4241,6 +4293,17 @@ function installKeyboardShortcuts(): void {
 
     const key = event.key;
     const lower = key.toLowerCase();
+
+    // Ctrl+Q cierra la ventana por el mismo camino que el cierre nativo, con la
+    // confirmación de cambios sin guardar. Se atiende antes que los modales
+    // para que funcione igual que en el resto de aplicaciones de escritorio.
+    if (!event.shiftKey && lower === 'q') {
+      event.preventDefault();
+      if (hasTauri()) {
+        void handleCloseRequested();
+      }
+      return;
+    }
 
     if (newDocMenuOpen && !(!event.shiftKey && lower === 'n')) {
       closeNewDocumentMenu();
