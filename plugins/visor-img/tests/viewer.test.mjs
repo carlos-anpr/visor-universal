@@ -33,7 +33,7 @@ before(async () => {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   origin = 'http://127.0.0.1:' + server.address().port;
   const executablePath = process.env.UVIMG_EDGE_PATH;
-  browser = await chromium.launch(executablePath ? { executablePath } : { channel: 'msedge' });
+  browser = await chromium.launch(executablePath ? { executablePath } : { channel: process.env.UV_TEST_CHANNEL ?? (process.platform === 'win32' ? 'msedge' : 'chrome') });
 });
 after(async () => {
   await browser?.close();

@@ -97,7 +97,7 @@ test('plugin completo en Edge con CSP estricta', { timeout: 100_000 }, async t =
   await once(server, 'listening');
   let browser;
   try {
-    browser = await chromium.launch({ channel: 'msedge', headless: true });
+    browser = await chromium.launch({ channel: process.env.UV_TEST_CHANNEL ?? (process.platform === 'win32' ? 'msedge' : 'chrome'), headless: true });
     const origin = 'http://127.0.0.1:' + server.address().port;
     const context = await browser.newContext({ viewport: { width: 1200, height: 780 } });
     await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });

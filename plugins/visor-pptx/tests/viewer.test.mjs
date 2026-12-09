@@ -57,7 +57,7 @@ before(async () => {
     'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
     '/usr/bin/microsoft-edge','/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
   ].find(existsSync);
-  browser = await chromium.launch(edge ? { executablePath:edge,headless:true } : { channel:'msedge',headless:true });
+  browser = await chromium.launch(edge ? { executablePath:edge,headless:true } : { channel: process.env.UV_TEST_CHANNEL ?? (process.platform === 'win32' ? 'msedge' : 'chrome'), headless:true });
 });
 after(async () => {
   await browser?.close();

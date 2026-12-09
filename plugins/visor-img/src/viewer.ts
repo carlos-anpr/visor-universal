@@ -773,7 +773,7 @@ export function createPlugin(container: HTMLElement, host: PluginHostContext): P
         };
         frame.addEventListener('load', done, { once: true });
         events.signal.addEventListener('abort', done, { once: true });
-        frame.srcdoc = '<!doctype html><html lang="es"><meta charset="utf-8"><title>Imprimir imagen</title><style>@page { margin: 8mm }</style><body></body></html>';
+        frame.srcdoc = '<!doctype html><html lang="es"><meta charset="utf-8"><title>Imprimir imagen</title><body></body></html>';
         root.append(frame);
         printTimer = window.setTimeout(done, 3000);
       });

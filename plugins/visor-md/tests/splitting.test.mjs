@@ -65,7 +65,7 @@ test('Markdown sin bloques pesados, Mermaid y Chart.js sirven solo los módulos 
   const origin = await listen(shell);
   let browser;
   try {
-    browser = await chromium.launch({ channel:'msedge', headless:true });
+    browser = await chromium.launch({ channel: process.env.UV_TEST_CHANNEL ?? (process.platform === 'win32' ? 'msedge' : 'chrome'), headless:true });
     const page = await browser.newPage({ viewport:{ width:1280, height:800 } });
     page.setDefaultTimeout(7500);
     const errors = [], external = [];

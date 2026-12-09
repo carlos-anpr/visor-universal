@@ -133,7 +133,7 @@ const server = createServer(async (req, res) => {
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const profile = await mkdtemp(join(tmpdir(), 'uvdocx-edge-'));
-const edge = spawn(process.env.UVDOCX_EDGE ?? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', [
+const edge = spawn(process.env.UVDOCX_EDGE ?? (process.platform === 'win32' ? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' : 'google-chrome'), [
   '--headless=new', '--disable-gpu', '--no-first-run', '--disable-background-networking',
   '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'
 ], { stdio: 'ignore', windowsHide: true });

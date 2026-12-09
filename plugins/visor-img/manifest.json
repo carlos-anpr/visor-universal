@@ -2,7 +2,7 @@
   "apiVersion": "1.0",
   "id": "visor.img",
   "name": "Visor Imágenes",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Visor rápido y editor básico de imágenes (.png, .jpg, .webp, .gif, .bmp, .ico, .avif) con navegación de carpeta, recorte, rotación, redimensionado y anotaciones.",
   "author": "Visor Universal",
   "extensions": [

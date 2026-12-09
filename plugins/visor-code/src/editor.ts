@@ -1,5 +1,5 @@
 import { Compartment, EditorState, StateEffect, StateField, type Extension } from '@codemirror/state';
-import { Decoration, EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers,
+import { Decoration, EditorView, ViewPlugin, drawSelection, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers,
   type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { HighlightStyle, bracketMatching, foldGutter, foldKeymap, indentUnit, syntaxHighlighting } from '@codemirror/language';
@@ -36,6 +36,40 @@ const searchMarks = StateField.define<DecorationSet>({
   provide: field => EditorView.decorations.from(field),
 });
 
+// WebKitGTK no repinta la columna fija de números de línea (position: sticky) tras un
+// salto grande de scroll (resultado de búsqueda, ir a línea, Ctrl+Fin…): queda en blanco
+// hasta el siguiente evento de scroll. Tras cada salto se desplaza 1 px y se vuelve, una
+// vez que CodeMirror ya ha dibujado la nueva zona. Chromium (WebView2) no lo necesita.
+const isWebKitOnly = typeof navigator !== 'undefined'
+  && /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Edg\//.test(navigator.userAgent);
+const stickyGutterRepaint = isWebKitOnly ? ViewPlugin.fromClass(class {
+  last: number;
+  frame = 0;
+  readonly listener = () => this.onScroll();
+  constructor(readonly view: EditorView) {
+    this.last = view.scrollDOM.scrollTop;
+    view.scrollDOM.addEventListener('scroll', this.listener, { passive: true });
+  }
+  onScroll() {
+    const scroller = this.view.scrollDOM, top = scroller.scrollTop;
+    const jump = Math.abs(top - this.last) > scroller.clientHeight;
+    this.last = top;
+    if (!jump) return;
+    cancelAnimationFrame(this.frame);
+    this.frame = requestAnimationFrame(() => {
+      this.frame = requestAnimationFrame(() => {
+        const step = scroller.scrollTop > 0 ? -1 : 1;
+        scroller.scrollTop += step;
+        scroller.scrollTop -= step;
+      });
+    });
+  }
+  destroy() {
+    cancelAnimationFrame(this.frame);
+    this.view.scrollDOM.removeEventListener('scroll', this.listener);
+  }
+}) : [];
+
 export function editor(parent: HTMLElement, doc: string, syntax: Extension, theme: Theme, wrap: boolean, update: (value: ViewUpdate) => void) {
   const language = new Compartment(), scheme = new Compartment(), wrapping = new Compartment();
   const themeExtension = (theme: Theme) => EditorView.theme({}, { dark: theme === 'dark' });
@@ -43,7 +77,7 @@ export function editor(parent: HTMLElement, doc: string, syntax: Extension, them
   const editor = new EditorView({
     parent, state: EditorState.create({ doc, extensions: [
       EditorState.tabSize.of(2), indentUnit.of('  '), lineNumbers(), highlightActiveLine(), highlightActiveLineGutter(),
-      bracketMatching(), drawSelection(), history(), searchMarks, highlightSelectionMatches(),
+      bracketMatching(), drawSelection(), history(), searchMarks, highlightSelectionMatches(), stickyGutterRepaint,
       foldGutter({ openText: '⌄', closedText: '›', markerDOM(open) {
         const node = document.createElement('span');
         node.textContent = open ? '⌄' : '›';
