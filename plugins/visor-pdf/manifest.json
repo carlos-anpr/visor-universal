@@ -2,7 +2,7 @@
   "apiVersion": "1.0",
   "id": "visor.pdf",
   "name": "Visor PDF",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "description": "Visor y editor básico de PDF",
   "author": "Visor Universal",
   "extensions": [

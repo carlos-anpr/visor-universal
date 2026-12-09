@@ -490,6 +490,13 @@
     }
     return api(command, args);
   }
+  async function invokeBytes(command, body) {
+    const api = window.__TAURI__?.core?.invoke;
+    if (typeof api !== "function") {
+      throw new Error("La API de escritorio de Tauri no está disponible.");
+    }
+    return api(command, body);
+  }
   async function listen(event, handler) {
     const api = window.__TAURI__?.event?.listen;
     if (typeof api !== "function") {
@@ -644,10 +651,15 @@
 
   // src/plugin-loader.ts
   var hostIsWindows = typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent);
+  var hostIsLinux = typeof navigator !== "undefined" && /Linux/i.test(navigator.userAgent) && !/Android/i.test(navigator.userAgent);
+  function isLinuxHost() {
+    return hostIsLinux;
+  }
   function setHostPlatform(os) {
     const value = typeof os === "string" ? os.trim().toLowerCase() : "";
     if (value === "windows" || value === "linux" || value === "macos") {
       hostIsWindows = value === "windows";
+      hostIsLinux = value === "linux";
     }
   }
   function pluginAssetUrl(pluginId, relPath) {
@@ -868,6 +880,7 @@
       this.options = options;
       this.pluginId = options.plugin.manifest.id;
       this.assetBaseUrl = pluginAssetUrl(this.pluginId, "");
+      this.nativePdf = options.nativePdf;
     }
     get filePath() {
       return this.options.getFilePath();
@@ -6423,9 +6436,20 @@ Grupo: ${group.title.trim() || "Sin nombre"}` : tab.filePath;
         pluginId: plugin.manifest.id,
         method,
         params: params ?? null
-      })
+      }),
+      nativePdf: isLinuxHost() && hasTauri() ? nativePdfRenderer : void 0
     });
   }
+  var nativePdfRenderer = {
+    open: (bytes) => invokeBytes("pdf_native_open", bytes),
+    render: async (id, pageIndex, rotation, width, height) => {
+      const raw = await invoke("pdf_native_render", { id, page: pageIndex, rotation, width, height });
+      return new Uint8ClampedArray(raw);
+    },
+    close: (id) => {
+      void invoke("pdf_native_close", { id }).catch(() => void 0);
+    }
+  };
   function updateTabPath(tab, newPath) {
     clearPrefetchedBytes(tab.filePath);
     tab.filePath = newPath;

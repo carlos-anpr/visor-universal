@@ -2,6 +2,7 @@ import type {
   EffectiveTheme,
   FileFilter,
   InstalledPluginInfo,
+  NativePdfRenderer,
   PluginHostContext,
   StatusItems,
   ToastLevel
@@ -26,6 +27,7 @@ export interface HostContextOptions {
   setStatus: (items: StatusItems) => void;
   notify: (message: string, level?: ToastLevel) => void;
   invokeBackend: <T = unknown>(method: string, params?: unknown) => Promise<T>;
+  nativePdf?: NativePdfRenderer;
 }
 
 /**
@@ -37,6 +39,7 @@ export class HostContext implements PluginHostContext {
   readonly apiVersion = '1.0' as const;
   readonly pluginId: string;
   readonly assetBaseUrl: string;
+  readonly nativePdf?: NativePdfRenderer;
 
   private readonly options: HostContextOptions;
 
@@ -44,6 +47,7 @@ export class HostContext implements PluginHostContext {
     this.options = options;
     this.pluginId = options.plugin.manifest.id;
     this.assetBaseUrl = pluginAssetUrl(this.pluginId, '');
+    this.nativePdf = options.nativePdf;
   }
 
   get filePath(): string {

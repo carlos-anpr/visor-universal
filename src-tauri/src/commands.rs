@@ -901,3 +901,59 @@ mod tests {
         assert!(!p("a.exe").exists());
     }
 }
+
+// ── Rasterizado nativo de PDF (Poppler, solo Linux; ver pdf_native.rs) ──────────
+
+/// Abre un PDF en Poppler. Recibe los bytes en crudo (Uint8Array) y devuelve su id.
+#[tauri::command]
+pub async fn pdf_native_open(request: tauri::ipc::Request<'_>) -> Result<u64, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("se esperaban los bytes del PDF".into());
+    };
+    #[cfg(target_os = "linux")]
+    {
+        let bytes = bytes.clone();
+        tauri::async_runtime::spawn_blocking(move || crate::pdf_native::open(bytes))
+            .await
+            .map_err(|e| e.to_string())?
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = bytes;
+        Err("motor PDF nativo no disponible en esta plataforma".into())
+    }
+}
+
+/// Pinta una página (base 0) a `width`×`height` px con un giro extra en grados.
+/// Devuelve los píxeles RGBA en crudo (ArrayBuffer en JS).
+#[tauri::command]
+pub async fn pdf_native_render(
+    id: u64,
+    page: i32,
+    rotation: i32,
+    width: i32,
+    height: i32,
+) -> Result<tauri::ipc::Response, String> {
+    #[cfg(target_os = "linux")]
+    {
+        tauri::async_runtime::spawn_blocking(move || {
+            crate::pdf_native::render_page(id, page, rotation, width, height)
+        })
+        .await
+        .map_err(|e| e.to_string())?
+        .map(tauri::ipc::Response::new)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (id, page, rotation, width, height);
+        Err("motor PDF nativo no disponible en esta plataforma".into())
+    }
+}
+
+#[tauri::command]
+pub fn pdf_native_close(id: u64) {
+    #[cfg(target_os = "linux")]
+    crate::pdf_native::close(id);
+    #[cfg(not(target_os = "linux"))]
+    let _ = id;
+}

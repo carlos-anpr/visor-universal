@@ -1,1 +1,1 @@
-{"name":"visor-pdf","version":"1.0.7","private":true,"type":"module","scripts":{"build":"node scripts/build.mjs"},"dependencies":{"pdf-lib":"1.17.1","pdfjs-dist":"4.10.38"},"devDependencies":{"esbuild":"^0.25.0","typescript":"^5.8.0"}}
+{"name":"visor-pdf","version":"1.0.8","private":true,"type":"module","scripts":{"build":"node scripts/build.mjs"},"dependencies":{"pdf-lib":"1.17.1","pdfjs-dist":"4.10.38"},"devDependencies":{"esbuild":"^0.25.0","typescript":"^5.8.0"}}

@@ -42,6 +42,17 @@ export async function invoke<T>(command: string, args?: Record<string, unknown>)
   return api<T>(command, args);
 }
 
+/** Invoca un comando enviando `body` como bytes en crudo (sin pasar por JSON). */
+export async function invokeBytes<T>(command: string, body: Uint8Array): Promise<T> {
+  const api = window.__TAURI__?.core?.invoke as
+    | ((command: string, args?: unknown) => Promise<T>)
+    | undefined;
+  if (typeof api !== 'function') {
+    throw new Error('La API de escritorio de Tauri no está disponible.');
+  }
+  return api(command, body);
+}
+
 /** Escucha un evento nativo de Tauri y entrega directamente su payload. */
 export async function listen<T>(
   event: string,

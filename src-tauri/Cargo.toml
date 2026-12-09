@@ -32,3 +32,6 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.19"
 webkit2gtk = "=3.1.0"
+poppler-rs = { version = "0.26", features = ["v0_82"] }
+cairo-rs = "0.22"
+glib = "0.22"

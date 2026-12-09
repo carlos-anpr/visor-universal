@@ -69,7 +69,7 @@ Funciona en Linux con **WebKitGTK 4.1 ≥ 2.44** (probado en Ubuntu 24.04, GNOME
 
 ```bash
 # Requisitos de compilación (Debian/Ubuntu)
-sudo apt install libwebkit2gtk-4.1-dev build-essential libssl-dev librsvg2-dev
+sudo apt install libwebkit2gtk-4.1-dev libpoppler-glib-dev build-essential libssl-dev librsvg2-dev
 # Rust: https://rustup.rs
 
 scripts/instalar-linux.sh            # compila e instala en ~/.local
@@ -83,6 +83,7 @@ El instalador crea el lanzador del menú, los iconos, el tipo MIME de `.uvplugin
 - Compartir con el móvil usa el puerto TCP **47821** del PC. Si tienes `ufw` activo: `sudo ufw allow from 192.168.0.0/16 to any port 47821 proto tcp`.
 - «Copiar imagen» ofrece `image/png` y el archivo, así que `Ctrl+V` pega la imagen en GIMP, LibreOffice o el navegador y el archivo en Nautilus.
 - Para que Word y PowerPoint paginen igual que en Windows conviene tener las fuentes métricas compatibles: `sudo apt install fonts-crosextra-carlito fonts-liberation`.
+- Los PDF se pintan con **Poppler**, el motor de Okular y Evince: el lienzo de WebKitGTK no soporta los filtros que pdf.js necesita para algunas transparencias. pdf.js sigue a cargo de seleccionar, buscar y editar.
 - WebKitGTK no respeta `@page`: al imprimir usa los márgenes del diálogo de GTK, y las hojas de Word se escalan para caber en ellos.
 
 ## Capturas

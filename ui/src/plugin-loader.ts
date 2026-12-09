@@ -13,6 +13,13 @@ import { errorMessage } from './ipc.js';
  */
 let hostIsWindows =
   typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent);
+let hostIsLinux =
+  typeof navigator !== 'undefined' && /Linux/i.test(navigator.userAgent) && !/Android/i.test(navigator.userAgent);
+
+/** ¿Corre el host en Linux? (servicios nativos que solo existen allí, como Poppler). */
+export function isLinuxHost(): boolean {
+  return hostIsLinux;
+}
 
 /**
  * Fija la plataforma del host ("linux" | "windows" | "macos").
@@ -22,6 +29,7 @@ export function setHostPlatform(os: string): void {
   const value = typeof os === 'string' ? os.trim().toLowerCase() : '';
   if (value === 'windows' || value === 'linux' || value === 'macos') {
     hostIsWindows = value === 'windows';
+    hostIsLinux = value === 'linux';
   }
 }
 

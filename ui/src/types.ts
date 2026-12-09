@@ -89,6 +89,19 @@ export interface StatusItems {
   right?: string;
 }
 
+/**
+ * Rasterizado de PDF con Poppler (el motor de Okular). Solo en Linux, donde el lienzo
+ * de WebKitGTK no basta para pintar PDF fielmente; en el resto no existe.
+ */
+export interface NativePdfRenderer {
+  /** Abre el PDF y devuelve un identificador. */
+  open(bytes: Uint8Array): Promise<number>;
+  /** Pinta la página `pageIndex` (base 0) a `width`×`height` px con un giro extra en
+   *  grados (el /Rotate propio de la página ya va incluido). Devuelve RGBA opaco. */
+  render(id: number, pageIndex: number, rotation: number, width: number, height: number): Promise<Uint8ClampedArray>;
+  close(id: number): void;
+}
+
 export interface PluginHostContext {
   readonly apiVersion: '1.0';
   readonly pluginId: string;
@@ -121,6 +134,8 @@ export interface PluginHostContext {
   notify(message: string, level?: ToastLevel): void;
   /** Invoca el backend Rust opcional del plugin. */
   invokeBackend<T = unknown>(method: string, params?: unknown): Promise<T>;
+  /** Solo en Linux: rasterizado de PDF con Poppler. */
+  readonly nativePdf?: NativePdfRenderer;
 }
 
 export interface PluginInstance {

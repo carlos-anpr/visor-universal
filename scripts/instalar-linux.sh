@@ -46,13 +46,16 @@ fallo() { printf '\033[1;31m✗\033[0m %s\n' "$*" >&2; exit 1; }
 if [ "$( (ldconfig -p 2>/dev/null || /sbin/ldconfig -p 2>/dev/null) | grep -c 'libwebkit2gtk-4\.1\.so')" = 0 ]; then
   fallo "Falta WebKitGTK 4.1. Instálalo con: sudo apt install libwebkit2gtk-4.1-0 (Debian/Ubuntu) o sudo dnf install webkit2gtk4.1 (Fedora)."
 fi
+if [ "$( (ldconfig -p 2>/dev/null || /sbin/ldconfig -p 2>/dev/null) | grep -c 'libpoppler-glib\.so')" = 0 ]; then
+  fallo "Falta Poppler (motor de PDF, el mismo de Okular). Instálalo con: sudo apt install libpoppler-glib8t64 (Debian/Ubuntu) o sudo dnf install poppler-glib (Fedora)."
+fi
 
 # --- Compilación -------------------------------------------------------------
 BIN="$REPO/target/release/$APP_ID"
 if [ "$COMPILAR" = 1 ]; then
   command -v cargo >/dev/null || fallo "Falta Rust (cargo). Instálalo desde https://rustup.rs o usa --sin-compilar con un binario ya compilado."
-  if ! pkg-config --exists webkit2gtk-4.1 2>/dev/null; then
-    fallo "Para compilar faltan las cabeceras: sudo apt install libwebkit2gtk-4.1-dev build-essential libssl-dev librsvg2-dev"
+  if ! pkg-config --exists webkit2gtk-4.1 poppler-glib 2>/dev/null; then
+    fallo "Para compilar faltan las cabeceras: sudo apt install libwebkit2gtk-4.1-dev libpoppler-glib-dev build-essential libssl-dev librsvg2-dev"
   fi
   info "Compilando (release)…"
   (cd "$REPO" && cargo build --release -p visor-universal)

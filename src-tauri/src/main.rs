@@ -4,6 +4,8 @@
 mod clipboard;
 mod commands;
 mod fsio;
+#[cfg(target_os = "linux")]
+mod pdf_native;
 mod protocol;
 mod share;
 mod state;
@@ -125,6 +127,9 @@ fn main() {
             commands::share_quick_qr,
             commands::share_rename_device,
             commands::share_remove_device,
+            commands::pdf_native_open,
+            commands::pdf_native_render,
+            commands::pdf_native_close,
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar Visor Universal");

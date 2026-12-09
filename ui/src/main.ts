@@ -3,6 +3,7 @@ import type {
   FileFilter,
   FileMeta,
   InstalledPluginInfo,
+  NativePdfRenderer,
   PluginCommand,
   PluginInstance,
   StatusItems,
@@ -17,6 +18,7 @@ import {
   fallbackFileMeta,
   hasTauri,
   invoke,
+  invokeBytes,
   listen,
   normalizeAppState,
   normalizeFileMeta,
@@ -33,7 +35,7 @@ import {
   plural,
   samePath
 } from './util.js';
-import { PluginLoader, setHostPlatform } from './plugin-loader.js';
+import { isLinuxHost, PluginLoader, setHostPlatform } from './plugin-loader.js';
 import { HostContext } from './host-sdk.js';
 import { notify } from './toast.js';
 import { showConfirm, showExitDialog, showSaveDiscardCancel } from './dialogs.js';
@@ -3454,9 +3456,22 @@ function createHostContext(tab: Tab, plugin: InstalledPluginInfo): HostContext {
         pluginId: plugin.manifest.id,
         method,
         params: params ?? null
-      })
+      }),
+    nativePdf: isLinuxHost() && hasTauri() ? nativePdfRenderer : undefined
   });
 }
+
+/** Poppler en el proceso nativo (ver src-tauri/src/pdf_native.rs). */
+const nativePdfRenderer: NativePdfRenderer = {
+  open: (bytes) => invokeBytes<number>('pdf_native_open', bytes),
+  render: async (id, pageIndex, rotation, width, height) => {
+    const raw = await invoke<ArrayBuffer>('pdf_native_render', { id, page: pageIndex, rotation, width, height });
+    return new Uint8ClampedArray(raw);
+  },
+  close: (id) => {
+    void invoke('pdf_native_close', { id }).catch(() => undefined);
+  }
+};
 
 function updateTabPath(tab: Tab, newPath: string): void {
   clearPrefetchedBytes(tab.filePath);

@@ -50,6 +50,11 @@ type History = { pages: EditPage[]; current: number };
 export async function createPlugin(container: HTMLElement, host: PluginHostContext): Promise<PluginInstance> {
   const workerUrl = host.assetBaseUrl + 'pdf.worker.mjs';
   const documents: PDFDocumentProxy[] = [];
+  // Poppler (solo Linux): pinta las páginas igual que Okular. pdf.js sigue a cargo de la
+  // capa de texto y la edición, y vuelve a pintar si Poppler no está o falla.
+  const native = host.nativePdf;
+  const nativeIds = new WeakMap<PDFDocumentProxy, Promise<number | undefined>>();
+  const openNative = new Set<number>();
   const tasks = new Set<pdfjs.PDFDocumentLoadingTask>();
   const auxiliary = new Set<RenderTask>();
   let destroyed = false;
@@ -118,11 +123,39 @@ export async function createPlugin(container: HTMLElement, host: PluginHostConte
     });
     tasks.add(task);
     try {
-      return await task.promise;
+      const doc = await task.promise;
+      if (native) {
+        const id = native.open(bytes).then(id => {
+          if (destroyed) { native.close(id); return undefined; }
+          openNative.add(id);
+          return id;
+        }, () => undefined);
+        nativeIds.set(doc, id);
+        const destroyDoc = doc.destroy.bind(doc);
+        doc.destroy = () => {
+          void id.then(value => { if (value !== undefined && openNative.delete(value)) native.close(value); });
+          return destroyDoc();
+        };
+      }
+      return doc;
     } catch (error) {
       await task.destroy().catch(() => undefined);
       tasks.delete(task);
       throw error;
+    }
+  }
+
+  /** Pinta con Poppler la página `index` de `doc` en `canvas`; false si no se pudo. */
+  async function paintNative(doc: PDFDocumentProxy | undefined, index: number, rotation: number, canvas: HTMLCanvasElement) {
+    const id = doc && await nativeIds.get(doc);
+    if (id === undefined || !native || destroyed) return false;
+    try {
+      const rgba = await native.render(id, index, rotation, canvas.width, canvas.height);
+      if (rgba.length !== canvas.width * canvas.height * 4) return false;
+      canvas.getContext('2d', { alpha: false })!.putImageData(new ImageData(rgba as Uint8ClampedArray<ArrayBuffer>, canvas.width, canvas.height), 0, 0);
+      return true;
+    } catch {
+      return false;
     }
   }
 
@@ -546,11 +579,15 @@ export async function createPlugin(container: HTMLElement, host: PluginHostConte
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         view.node.prepend(canvas);
-        const task = view.task = page.render({ canvasContext: ctx, viewport,
-          transform: [canvas.width / viewport.width, 0, 0, canvas.height / viewport.height, 0, 0] });
-        await task.promise;
+        const painted = await paintNative(documents[view.entry.source], view.entry.index, view.entry.rotation, canvas);
         if (view.token !== token) return;
-        view.task = undefined;
+        if (!painted) {
+          const task = view.task = page.render({ canvasContext: ctx, viewport,
+            transform: [canvas.width / viewport.width, 0, 0, canvas.height / viewport.height, 0, 0] });
+          await task.promise;
+          if (view.token !== token) return;
+          view.task = undefined;
+        }
       }
       drawMarks(view);
       if (!page) return;
@@ -792,11 +829,14 @@ export async function createPlugin(container: HTMLElement, host: PluginHostConte
       const ctx = canvas.getContext('2d', { alpha: false })!;
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-      const task = page.render({ canvasContext: ctx, viewport,
-        transform: [canvas.width / viewport.width, 0, 0, canvas.height / viewport.height, 0, 0] });
-      auxiliary.add(task);
-      thumbnailTasks.add(task);
-      try { await task.promise; } finally { auxiliary.delete(task); thumbnailTasks.delete(task); }
+      if (!await paintNative(documents[entry.source], entry.index, entry.rotation, canvas)) {
+        if (version !== sideVersion || destroyed) return;
+        const task = page.render({ canvasContext: ctx, viewport,
+          transform: [canvas.width / viewport.width, 0, 0, canvas.height / viewport.height, 0, 0] });
+        auxiliary.add(task);
+        thumbnailTasks.add(task);
+        try { await task.promise; } finally { auxiliary.delete(task); thumbnailTasks.delete(task); }
+      }
       if (version === sideVersion) target.replaceChildren(canvas);
     } catch { if (version === sideVersion && !destroyed) target.textContent = 'Sin vista previa'; }
   }
@@ -1127,9 +1167,11 @@ export async function createPlugin(container: HTMLElement, host: PluginHostConte
         const canvas = el('canvas', 'canvas');
         canvas.width = Math.ceil(viewport.width);
         canvas.height = Math.ceil(viewport.height);
-        const task = page.render({ canvasContext: canvas.getContext('2d')!, viewport });
-        auxiliary.add(task);
-        try { await task.promise; } finally { auxiliary.delete(task); }
+        if (!await paintNative(doc, index - 1, 0, canvas)) {
+          const task = page.render({ canvasContext: canvas.getContext('2d')!, viewport });
+          auxiliary.add(task);
+          try { await task.promise; } finally { auxiliary.delete(task); }
+        }
         const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve));
         if (destroyed) return;
         if (!blob) throw new Error('Imagen de impresión no disponible');
@@ -1187,6 +1229,8 @@ export async function createPlugin(container: HTMLElement, host: PluginHostConte
   async function destroy() {
     if (destroyed) return;
     destroyed = true;
+    openNative.forEach(id => native?.close(id));
+    openNative.clear();
     searchVersion++;
     sideVersion++;
     clearTimeout(searchTimer);

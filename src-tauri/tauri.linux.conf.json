@@ -225,10 +225,16 @@
     ],
     "linux": {
       "deb": {
-        "desktopTemplate": "../packaging/linux/visor-universal.desktop"
+        "desktopTemplate": "../packaging/linux/visor-universal.desktop",
+        "depends": [
+          "libpoppler-glib8t64 | libpoppler-glib8"
+        ]
       },
       "rpm": {
-        "desktopTemplate": "../packaging/linux/visor-universal.desktop"
+        "desktopTemplate": "../packaging/linux/visor-universal.desktop",
+        "depends": [
+          "poppler-glib"
+        ]
       }
     }
   }
