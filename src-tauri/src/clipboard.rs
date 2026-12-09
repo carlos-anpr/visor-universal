@@ -236,6 +236,7 @@ fn write_clipboard(_dib: &[u8], _png: &[u8], _hdrop: &[u8], _owner: Option<isize
 
 /// URI `file://` de una ruta absoluta con los bytes fuera de RFC 3986 escapados
 /// (también `'`, para poder incrustarla en literales GVariant de `gdbus`).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub fn file_uri(path: &Path) -> String {
     #[cfg(unix)]
     let bytes: Vec<u8> = {

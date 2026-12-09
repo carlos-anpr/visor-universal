@@ -111,6 +111,19 @@ El instalador crea el lanzador del menú, los iconos, el tipo MIME de `.uvplugin
   <a href="https://github.com/carlos-anpr/visor-universal/releases/latest"><strong>⬇️ Descargar la última versión</strong></a>
 </p>
 
+Elige en [Releases](https://github.com/carlos-anpr/visor-universal/releases/latest) el fichero de tu sistema:
+
+| Sistema | Descarga |
+|---|---|
+| **Windows 10/11** | `visor-universal.exe` (portable) o `Visor-Universal-vX-win64-portable.zip` (con plugins y scripts «Abrir con») |
+| **Ubuntu / Debian** | `Visor.Universal_X_amd64.deb` → `sudo apt install ./Visor.Universal_*.deb` |
+| **Fedora / openSUSE** | `Visor.Universal-X-1.x86_64.rpm` → `sudo dnf install ./Visor.Universal-*.rpm` |
+| **Cualquier Linux** | `Visor.Universal_X_amd64.AppImage` → `chmod +x` y ábrelo |
+
+Los paquetes de Linux ya incluyen los plugins; detalles en [Linux](#linux).
+
+### Windows
+
 > **Versión portable, sin instalador.** Descarga `visor-universal.exe`, guárdalo en cualquier carpeta y ábrelo. No requiere administrador, no escribe en el registro y no deja servicios en segundo plano.
 
 1. **Descarga** `visor-universal.exe` desde [Releases](https://github.com/carlos-anpr/visor-universal/releases/latest).
