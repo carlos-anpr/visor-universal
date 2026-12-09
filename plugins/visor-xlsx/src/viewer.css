@@ -13,7 +13,7 @@
   position: relative; display: flex; flex-direction: column; isolation: isolate;
   width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden;
   color: var(--uvxls-text); background: var(--uvxls-bg);
-  font: 13px/1.35 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  font: 13px/1.35 "Segoe UI Variable", "Segoe UI", system-ui, "Noto Sans", Cantarell, "Liberation Sans", "DejaVu Sans", sans-serif;
 }
 .uvxls-root[data-theme="dark"] {
   --uvxls-bg: var(--uv-bg, #0d1117);
@@ -210,7 +210,7 @@
   body:has(> .uvxls-print) > :not(.uvxls-print) { display: none !important; }
   .uvxls-print {
     position: static !important; display: block; color: #111; background: white; overflow: visible;
-    font: 10pt/1.25 "Segoe UI", sans-serif; print-color-adjust: exact;
+    font: 10pt/1.25 "Segoe UI", system-ui, "Noto Sans", Cantarell, "Liberation Sans", "DejaVu Sans", sans-serif; print-color-adjust: exact;
   }
   .uvxls-print-title { margin: 0 0 8pt; font-size: 16pt; }
   .uvxls-print-table { border-collapse: collapse; width: 100%; }

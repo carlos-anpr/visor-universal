@@ -12,7 +12,7 @@
   --uvpdf-float-shadow: 0 14px 36px #0f172a26, 0 2px 6px #0f172a12;
   position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; overflow: hidden;
   color: var(--uv-text, #0f172a); background: var(--uvpdf-canvas-bg);
-  font: 13px/1.35 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  font: 13px/1.35 "Segoe UI Variable", "Segoe UI", system-ui, "Noto Sans", Cantarell, "Liberation Sans", "DejaVu Sans", sans-serif;
 }
 .uvpdf-root[data-theme="dark"] {
   --uvpdf-canvas-bg: color-mix(in srgb, #0d1117 82%, var(--uv-bg, #0d1117));
@@ -157,7 +157,7 @@
 .uvpdf-root:not([data-tool="read"]) .uvpdf-page :is(.uvpdf-text-layer,.uvpdf-mark) { pointer-events: none; }
 .uvpdf-page .uvpdf-text-mark, .uvpdf-page .uvpdf-note {
   position: absolute; min-height: 0; border: 0; padding: 0; transform-origin: 0 0;
-  font-family: Helvetica, Arial, sans-serif; line-height: 1.25; white-space: pre; cursor: move;
+  font-family: Helvetica, Arial, "Liberation Sans", "DejaVu Sans", sans-serif; line-height: 1.25; white-space: pre; cursor: move;
 }
 .uvpdf-page .uvpdf-text-mark { background: transparent; text-align: left; min-width: 8px; min-height: 1em; }
 .uvpdf-note .uvpdf-icon { width: 1em; height: 1.25em; }
@@ -165,7 +165,7 @@
 .uvpdf-page .uvpdf-editor {
   position: absolute; z-index: 4; width: 175px; min-height: 48px; box-sizing: border-box;
   background: #fffef1; border: 1px solid #286cd0; border-radius: 4px; padding: 4px;
-  font: 13px/1.25 Helvetica, Arial, sans-serif;
+  font: 13px/1.25 Helvetica, Arial, "Liberation Sans", "DejaVu Sans", sans-serif;
 }
 .uvpdf-find {
   position: absolute; z-index: 10; top: calc(100% + 10px); inset-inline-end: 12px;

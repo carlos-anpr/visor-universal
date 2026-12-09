@@ -719,23 +719,29 @@ export function createPlugin(container: HTMLElement, host: PluginHostContext): P
     const image = documentImage;
     if (!image || busy || copying || destroyed) return;
     copying = true;
+    const originalPng = image.originalExtension === 'png' && !image.frame.canvas ? image.bytes : undefined;
+    const encodePng = () => originalPng
+      ? Promise.resolve(new Blob([new Uint8Array(originalPng)], { type: 'image/png' }))
+      : encode(image.rasterize(), 'image/png');
     try {
-      const originalPng = image.originalExtension === 'png' && !image.frame.canvas ? image.bytes : undefined;
       if (host.copyImage) {
-        const options = { fileName: fileName(image.path), sourcePath: image.dirty ? undefined : image.path };
-        const bytes = originalPng ?? new Uint8Array(await (await encode(image.rasterize(), 'image/png')).arrayBuffer());
-        if (destroyed) return;
-        await host.copyImage(bytes, options);
-      } else {
-        if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') throw new Error();
-        const blob = originalPng
-          ? Promise.resolve(new Blob([new Uint8Array(originalPng)], { type: 'image/png' }))
-          : encode(image.rasterize(), 'image/png');
-        void blob.catch(() => undefined);
-        // Keep the clipboard call inside the user activation.
-        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        try {
+          const options = { fileName: fileName(image.path), sourcePath: image.dirty ? undefined : image.path };
+          const bytes = originalPng ?? new Uint8Array(await (await encodePng()).arrayBuffer());
+          if (destroyed) return;
+          await host.copyImage(bytes, options);
+          if (!destroyed) host.notify('Imagen copiada (pega con Ctrl+V en apps o carpetas)', 'success');
+          return;
+        } catch {
+          // Host sin portapapeles (Linux): se intenta el camino del navegador.
+        }
       }
-      if (!destroyed) host.notify('Imagen copiada (pega con Ctrl+V en apps o carpetas)', 'success');
+      if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') throw new Error();
+      const blob = encodePng();
+      void blob.catch(() => undefined);
+      // Keep the clipboard call inside the user activation.
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      if (!destroyed) host.notify('Imagen copiada', 'success');
     } catch {
       if (!destroyed) host.notify('El portapapeles no está disponible. Puedes guardar la imagen con Ctrl+Mayús+S.', 'warning');
     } finally {

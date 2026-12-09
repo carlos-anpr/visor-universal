@@ -14,7 +14,7 @@ if (manifest.apiVersion !== '1.0' || manifest.id !== 'visor.pdf' ||
 await mkdir('dist', { recursive: true });
 await Promise.all([
   build({ entryPoints: ['src/viewer.ts'], outfile: 'dist/viewer.js', bundle: true,
-    format: 'esm', target: 'chrome120', minify: true }),
+    format: 'esm', target: ['chrome120', 'safari17'], minify: true }),
   cp('manifest.json', 'dist/manifest.json'),
   cp('src/viewer.css', 'dist/viewer.css'),
   cp('node_modules/pdfjs-dist/build/pdf.worker.min.mjs', 'dist/pdf.worker.mjs'),

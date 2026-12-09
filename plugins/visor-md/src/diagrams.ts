@@ -27,7 +27,7 @@ export async function renderMermaid(root: ParentNode, theme: Theme, active: () =
         mermaid.initialize({
           startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true,
           theme: theme === 'dark' ? 'dark' : 'neutral', htmlLabels: false,
-          flowchart: { htmlLabels: false }, fontFamily: 'Segoe UI, system-ui, sans-serif',
+          flowchart: { htmlLabels: false }, fontFamily: 'Segoe UI, system-ui, "Noto Sans", Cantarell, "Liberation Sans", "DejaVu Sans", sans-serif',
           maxTextSize: 50_000, maxEdges: 500,
         });
         const { svg } = await mermaid.render(id, source);

@@ -862,7 +862,7 @@ export class Grid {
     const font = cell?.font;
     const size = font?.size ? font.size * 4 / 3 : 13;
     context.font = (font?.italic ? 'italic ' : '') + (font?.bold ? 'bold ' : '') + size + 'px ' +
-      (font?.name ? JSON.stringify(font.name) : '"Segoe UI Variable", "Segoe UI"') + ', sans-serif';
+      (font?.name ? JSON.stringify(font.name) + ', "Carlito", "Liberation Sans", "DejaVu Sans"' : '"Segoe UI Variable", "Segoe UI", system-ui, "Noto Sans", Cantarell, "Liberation Sans", "DejaVu Sans"') + ', sans-serif';
     return size;
   }
   private rowTextHeight(context: CanvasRenderingContext2D, cell: Cell | undefined, row: number, col: number, text: string, wrap: boolean) {

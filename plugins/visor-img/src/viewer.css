@@ -13,7 +13,7 @@
   overflow: hidden;
   color: var(--uvimg-ink);
   background: var(--uvimg-shell);
-  font: 13px/1.35 "Segoe UI Variable", "Segoe UI", sans-serif;
+  font: 13px/1.35 "Segoe UI Variable", "Segoe UI", system-ui, "Noto Sans", Cantarell, "Liberation Sans", "DejaVu Sans", sans-serif;
 }
 .uvimg-viewer[data-theme="dark"] {
   --uvimg-shell: var(--uv-surface, #1f2531);

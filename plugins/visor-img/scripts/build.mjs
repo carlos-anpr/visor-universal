@@ -9,7 +9,7 @@ await Promise.all([
     bundle: true,
     format: 'esm',
     minify: true,
-    target: 'chrome120',
+    target: ['chrome120', 'safari17'],
   }),
   copyFile('manifest.json', 'dist/manifest.json'),
   copyFile('src/viewer.css', 'dist/viewer.css'),

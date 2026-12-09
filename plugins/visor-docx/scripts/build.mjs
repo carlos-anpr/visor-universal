@@ -14,5 +14,5 @@ await Promise.all([
   copyFile('manifest.json', 'dist/manifest.json'),
   copyFile('src/viewer.css', 'dist/viewer.css'),
   build({ entryPoints: ['src/viewer.ts'], outfile: 'dist/viewer.js',
-    bundle: true, minify: true, format: 'esm', target: 'chrome120' }),
+    bundle: true, minify: true, format: 'esm', target: ['chrome120', 'safari17'] }),
 ]);

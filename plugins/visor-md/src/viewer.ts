@@ -17,6 +17,12 @@ const mdFilter = [{ name: 'Markdown', extensions: ['md', 'markdown', 'mdown', 'm
 const htmlFilter = [{ name: 'HTML', extensions: ['html', 'htm'] }];
 const taskMarker = /^(?:[ \t]*>[ \t]*)*[ \t]*(?:[-+*]|\d+[.)])[ \t]+\[([ xX])\]/;
 const basename = (path: string) => path.split(/[\\/]/).pop() || 'documento.md';
+const openExternal = (url: string) => {
+  const invoke = (window as { __TAURI__?: { core?: { invoke?: (command: string, args?: unknown) => Promise<unknown> } } })
+    .__TAURI__?.core?.invoke;
+  if (invoke) void invoke('open_external_url', { url }).catch(() => window.open(url, '_blank', 'noopener,noreferrer'));
+  else window.open(url, '_blank', 'noopener,noreferrer');
+};
 
 export async function createPlugin(container: HTMLElement, host: PluginHostContext): Promise<PluginInstance> {
   const bytes = await host.readFile();
@@ -417,6 +423,7 @@ export async function createPlugin(container: HTMLElement, host: PluginHostConte
     event.preventDefault();
     const href = link.getAttribute('href') ?? '';
     if (!href.startsWith('#')) {
+      if (/^(?:https?:|mailto:)/i.test(href)) { openExternal(href); return; }
       if (href && navigator.clipboard) void navigator.clipboard.writeText(href).then(
         () => host.notify('Vínculo copiado.', 'success'), () => host.notify('No se pudo copiar el vínculo.', 'error'));
       return;
@@ -554,7 +561,10 @@ export async function createPlugin(container: HTMLElement, host: PluginHostConte
     try {
       const destination = await host.pickSavePath(basename(path).replace(/\.[^.]+$/, '') + '.html', htmlFilter);
       if (!destination || destroyed) return;
-      const comparable = (value: string) => value.replaceAll('\\', '/').toLowerCase();
+      const comparable = (value: string) => {
+        const posix = value.replaceAll('\\', '/');
+        return /^(?:[a-z]:|\/\/)/i.test(posix) ? posix.toLowerCase() : posix;
+      };
       if (!/\.html?$/i.test(destination) || comparable(destination) === comparable(path)) {
         host.notify('Elige otro archivo con extensión .html o .htm.', 'warning');
         return;

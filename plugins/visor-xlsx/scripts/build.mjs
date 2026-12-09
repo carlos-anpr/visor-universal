@@ -40,7 +40,7 @@ await Promise.all([
   build({
     absWorkingDir, entryPoints: ['src/viewer.ts'], outdir: 'dist',
     bundle: true, format: 'esm', splitting: true, chunkNames: 'chunks/[name]-[hash]',
-    platform: 'browser', target: 'chrome120', minify: true,
+    platform: 'browser', target: ['chrome120', 'safari17'], minify: true,
     plugins: [csp],
   }),
   copyFile(file('manifest.json'), file('dist/manifest.json')),
