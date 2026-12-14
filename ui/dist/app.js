@@ -4239,13 +4239,6 @@ Aceptar = Guardar todos y salir`
     if (!setGroupCollapsed(state.tabGroups, groupId, collapsed)) {
       return;
     }
-    const active = activeTab();
-    if (collapsed && active?.groupId === groupId) {
-      const fallback = nearestTabOutsideGroup(groupId);
-      if (fallback) {
-        activateTab(fallback.id);
-      }
-    }
     commitTabGroupsChange();
   }
   function groupPopoverCallbacks() {
@@ -5623,11 +5616,6 @@ Aceptar = Guardar todos y salir`
       samePath
     );
     tabGroupsRestored = true;
-    const active = activeTab();
-    const group = findGroup(active?.groupId);
-    if (group?.collapsed) {
-      setGroupCollapsed(state.tabGroups, group.id, false);
-    }
     renderTabBar();
     saveStateSoon();
   }
@@ -5962,9 +5950,11 @@ Grupo: ${group.title.trim() || "Sin nombre"}` : tab.filePath;
     const name = title || "Grupo sin nombre";
     const countLabel = count === 1 ? "1 pestaña" : `${count} pestañas`;
     const action = group.collapsed ? "expandir" : "contraer";
-    const label = `${name} — ${countLabel}. Clic para ${action}; doble clic o clic derecho para editar (Alt+G)`;
+    const activeHint = hasActive && group.collapsed ? " (contiene la pestaña activa)" : "";
+    const label = `${name} — ${countLabel}${activeHint}. Clic para ${action}; doble clic o clic derecho para editar (Alt+G)`;
+    const activeDot = hasActive && group.collapsed ? '<span class="uv-tab-group-active-dot" aria-hidden="true"></span>' : "";
     return `<button type="button" class="${classes}" data-group-id="${escapeAttr(group.id)}" data-group-color="${escapeAttr(group.color)}" aria-expanded="${!group.collapsed}" title="${escapeAttr(label)}" aria-label="${escapeAttr(label)}">
-        <span class="uv-tab-group-pill">${title ? `<span class="uv-tab-group-title">${escapeHtml(title)}</span>` : ""}${group.collapsed ? `<span class="uv-tab-group-count">${count}</span>` : ""}</span>
+        <span class="uv-tab-group-pill">${activeDot}${title ? `<span class="uv-tab-group-title">${escapeHtml(title)}</span>` : ""}${group.collapsed ? `<span class="uv-tab-group-count">${count}</span>` : ""}</span>
       </button>`;
   }
   function scrollActiveTabIntoView() {
@@ -5974,11 +5964,16 @@ Grupo: ${group.title.trim() || "Sin nombre"}` : tab.filePath;
     const activeEl = tabsEl.querySelector(
       `.uv-tab[data-tab-id="${state.activeTabId}"]`
     );
-    if (!activeEl || activeEl.hidden || activeEl.getClientRects().length === 0) {
+    let targetEl = activeEl;
+    if (!targetEl || targetEl.hidden || targetEl.getClientRects().length === 0) {
+      const activeGroupId = activeTab()?.groupId ?? null;
+      targetEl = activeGroupId ? findGroupHeaderEl(activeGroupId) : null;
+    }
+    if (!targetEl || targetEl.hidden || targetEl.getClientRects().length === 0) {
       return;
     }
     const tabsRect = tabsEl.getBoundingClientRect();
-    const tabRect = activeEl.getBoundingClientRect();
+    const tabRect = targetEl.getBoundingClientRect();
     const left = tabRect.left - tabsRect.left + tabsEl.scrollLeft;
     const right = left + tabRect.width;
     if (left < tabsEl.scrollLeft) {

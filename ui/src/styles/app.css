@@ -602,6 +602,15 @@ body {
   transition: filter 0.12s ease, box-shadow 0.12s ease;
 }
 
+.uv-tab-group-active-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--uv-group-pill-text, #ffffff);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.14);
+}
+
 .uv-tab-group-title {
   min-width: 0;
   overflow: hidden;
@@ -632,6 +641,27 @@ body {
 
 .uv-tab.uv-tab-grouped .uv-tab-title {
   color: var(--uv-group-text);
+  opacity: 0.78;
+}
+
+.uv-tab.uv-tab-grouped:hover .uv-tab-title {
+  opacity: 1;
+}
+
+.uv-tab.uv-tab-grouped.active {
+  background: var(--uv-group-soft);
+  color: var(--uv-text);
+  box-shadow: inset 0 0 0 1px var(--uv-group-color);
+}
+
+.uv-tab.uv-tab-grouped.active:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--uv-accent);
+}
+
+.uv-tab.uv-tab-grouped.active .uv-tab-title {
+  color: var(--uv-text);
+  opacity: 1;
+  font-weight: 600;
 }
 
 .uv-tab.uv-tab-grouped::before {
@@ -659,9 +689,16 @@ body {
   border-radius: 2px;
 }
 
-/* La línea de grupo sustituye al indicador de acento de la pestaña activa. */
+/* En pestañas agrupadas la línea del grupo ocupa el borde inferior;
+   el indicador de pestaña activa se coloca arriba para distinguirse claramente. */
 .uv-tab.uv-tab-grouped.active::after {
-  display: none;
+  top: 0;
+  bottom: auto;
+  left: 8px;
+  right: 8px;
+  height: 2.5px;
+  border-radius: 0 0 2px 2px;
+  background: var(--uv-group-color);
 }
 
 .uv-tab.uv-tab-group-collapsed {

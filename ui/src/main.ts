@@ -804,15 +804,6 @@ function applyGroupCollapseToggle(groupId: string, collapsed: boolean): void {
   if (!setGroupCollapsed(state.tabGroups, groupId, collapsed)) {
     return;
   }
-  // Como Chrome: al contraer el grupo de la pestaña activa se pasa a otra
-  // pestaña visible fuera del grupo (si existe).
-  const active = activeTab();
-  if (collapsed && active?.groupId === groupId) {
-    const fallback = nearestTabOutsideGroup(groupId);
-    if (fallback) {
-      activateTab(fallback.id);
-    }
-  }
   commitTabGroupsChange();
 }
 
@@ -2463,12 +2454,6 @@ function restoreSessionTabGroups(): void {
     samePath
   );
   tabGroupsRestored = true;
-  // La pestaña activa nunca queda oculta dentro de un grupo contraído.
-  const active = activeTab();
-  const group = findGroup(active?.groupId);
-  if (group?.collapsed) {
-    setGroupCollapsed(state.tabGroups, group.id, false);
-  }
   renderTabBar();
   saveStateSoon();
 }
@@ -2889,15 +2874,20 @@ function renderGroupHeader(group: TabGroup, openTabs: readonly Tab[]): string {
   const name = title || 'Grupo sin nombre';
   const countLabel = count === 1 ? '1 pestaña' : `${count} pestañas`;
   const action = group.collapsed ? 'expandir' : 'contraer';
-  const label = `${name} — ${countLabel}. Clic para ${action}; doble clic o clic derecho para editar (Alt+G)`;
+  const activeHint = hasActive && group.collapsed ? ' (contiene la pestaña activa)' : '';
+  const label = `${name} — ${countLabel}${activeHint}. Clic para ${action}; doble clic o clic derecho para editar (Alt+G)`;
+  const activeDot =
+    hasActive && group.collapsed
+      ? '<span class="uv-tab-group-active-dot" aria-hidden="true"></span>'
+      : '';
   return `<button type="button" class="${classes}" data-group-id="${escapeAttr(group.id)}" data-group-color="${escapeAttr(group.color)}" aria-expanded="${!group.collapsed}" title="${escapeAttr(label)}" aria-label="${escapeAttr(label)}">
-        <span class="uv-tab-group-pill">${
+        <span class="uv-tab-group-pill">${activeDot}${
           title ? `<span class="uv-tab-group-title">${escapeHtml(title)}</span>` : ''
         }${group.collapsed ? `<span class="uv-tab-group-count">${count}</span>` : ''}</span>
       </button>`;
 }
 
-/** Mantiene visible la pestaña activa usando solo `tabsEl.scrollLeft`. */
+/** Mantiene visible la pestaña activa (o su grupo si está contraído) usando solo `tabsEl.scrollLeft`. */
 function scrollActiveTabIntoView(): void {
   if (!state.activeTabId) {
     return;
@@ -2905,11 +2895,16 @@ function scrollActiveTabIntoView(): void {
   const activeEl = tabsEl.querySelector<HTMLElement>(
     `.uv-tab[data-tab-id="${state.activeTabId}"]`
   );
-  if (!activeEl || activeEl.hidden || activeEl.getClientRects().length === 0) {
+  let targetEl: HTMLElement | null = activeEl;
+  if (!targetEl || targetEl.hidden || targetEl.getClientRects().length === 0) {
+    const activeGroupId = activeTab()?.groupId ?? null;
+    targetEl = activeGroupId ? findGroupHeaderEl(activeGroupId) : null;
+  }
+  if (!targetEl || targetEl.hidden || targetEl.getClientRects().length === 0) {
     return;
   }
   const tabsRect = tabsEl.getBoundingClientRect();
-  const tabRect = activeEl.getBoundingClientRect();
+  const tabRect = targetEl.getBoundingClientRect();
   const left = tabRect.left - tabsRect.left + tabsEl.scrollLeft;
   const right = left + tabRect.width;
   if (left < tabsEl.scrollLeft) {
