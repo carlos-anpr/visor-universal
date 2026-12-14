@@ -144,7 +144,7 @@ Los paquetes oficiales están en `dist-plugins/` del repositorio. Arrastra cualq
 
 ```text
 dist-plugins/
-├── visor-pdf-1.0.9.uvplugin
+├── visor-pdf-1.0.11.uvplugin
 ├── visor-docx-1.3.2.uvplugin
 ├── visor-xlsx-1.3.2.uvplugin
 ├── visor-md-1.1.1.uvplugin
@@ -172,7 +172,7 @@ Nueve plugins oficiales (ocho visores de formatos + la extensión opcional de co
 
 | Plugin | Versión | Formatos / Tipo | Lo mejor |
 |:--|:---:|:--|:--|
-| **Visor PDF** | `1.0.9` | `.pdf` | Leer, buscar, anotar, firmar y reorganizar páginas |
+| **Visor PDF** | `1.0.11` | `.pdf` | Leer, buscar, anotar, firmar y reorganizar páginas |
 | **Visor Word** | `1.3.2` | `.docx`, `.doc`, `.rtf` | Render fiel, búsqueda, formato y tablas |
 | **Visor Excel y CSV** | `1.3.2` | `.xlsx`, `.xlsm`, `.xls`, `.ods`, `.csv`, `.tsv` | Fórmulas, dinámicas, gráficos y dashboard |
 | **Visor Markdown** | `1.1.1` | `.md`, `.markdown`, `.mdown`, `.mkd` | Vista previa con KaTeX, Mermaid y Chart.js |
@@ -183,7 +183,7 @@ Nueve plugins oficiales (ocho visores de formatos + la extensión opcional de co
 | **Compartir con dispositivos** | `1.0.0` | Extensión del shell (LAN + QR) | Emparejamiento QR sin apps, envío PC ↔ Móvil y texto rápido |
 
 <details>
-<summary><strong>📄 Visor PDF 1.0.9 — leer y editar sin Acrobat</strong></summary>
+<summary><strong>📄 Visor PDF 1.0.11 — leer y editar sin Acrobat</strong></summary>
 
 - **Navegación completa**: miniaturas, índice de marcadores, primera/anterior/siguiente/última página, campo de página editable y `Ctrl+G` para saltar.
 - **Cuatro modos de vista**: una página, dos páginas, dos páginas al revés y portada separada. Zoom de 50 a 300 %, ajustar al ancho o a la página, `Ctrl + rueda` y rotación acumulativa.
