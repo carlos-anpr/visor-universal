@@ -1,6 +1,7 @@
 // Sin consola en release en Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod archive;
 mod clipboard;
 mod commands;
 mod fsio;
@@ -130,6 +131,11 @@ fn main() {
             commands::pdf_native_open,
             commands::pdf_native_render,
             commands::pdf_native_close,
+            commands::open_folder_dialog,
+            commands::archive_list,
+            commands::archive_extract_entry_temp,
+            commands::archive_extract_entry_to,
+            commands::archive_extract_all,
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar Visor Universal");

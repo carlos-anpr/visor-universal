@@ -23,7 +23,7 @@
   <img src="https://img.shields.io/badge/100%25_Offline-0F172A?style=for-the-badge" alt="100 % offline">
   <br>
   <a href="#plugins-oficiales">
-    <img src="https://img.shields.io/badge/9_Plugins-1D4ED8?style=for-the-badge" alt="9 plugins oficiales">
+    <img src="https://img.shields.io/badge/10_Plugins-1D4ED8?style=for-the-badge" alt="10 plugins oficiales">
   </a>
   <a href="https://www.microsoft.com/windows">
     <img src="https://img.shields.io/badge/Windows_10%2F11-0078D6?style=for-the-badge&logo=windows11&logoColor=white" alt="Windows 10/11">
@@ -33,12 +33,12 @@
   </a>
 </p>
 
-<p align="center"><sub>Rust · Tauri v2 · WebView2 · 9 plugins · 100 % local · 0 telemetría</sub></p>
+<p align="center"><sub>Rust · Tauri v2 · WebView2 / WebKitGTK · 10 plugins · vista dividida · 100 % local · 0 telemetría</sub></p>
 
 ---
 
-> **≈ 11 MB. 9 plugins. 0 dependencias. 100 % offline.**  
-> Un solo ejecutable para leer, editar, organizar en grupos y compartir todo lo que te llega. Tus documentos no salen de tu red local.
+> **≈ 11 MB. 10 plugins. 0 dependencias. 100 % offline.**  
+> Un solo ejecutable para leer, editar, comparar en vista dividida, organizar en grupos y compartir todo lo que te llega. Tus documentos no salen de tu red local.
 
 Si alguna vez has instalado un visor de 200 MB para abrir un PDF de 40 KB, esto es para ti.
 
@@ -49,7 +49,7 @@ Porque abrir un documento no debería costarte media docena de programas, una su
 | **≈ 9,8 MB** | **30–372 ms** | **60 FPS** |
 |:---:|:---:|:---:|
 | Binario nativo en **Rust + Tauri**. Un visor Electron típico pesa más de **150 MB** antes de abrir nada. | Cambio entre pestañas: desde una pestaña en espera hasta un plugin ya montado. Sin recargas. | Desplazamiento fluido en hojas de **50 000 filas** gracias a la cuadrícula virtualizada. |
-| **0 Adobe · 0 Office** | **100 % local** | **9 plugins** |
+| **0 Adobe · 0 Office** | **100 % local** | **10 plugins** |
 | PDF, Word, Excel, PowerPoint, eBooks y más sin Acrobat, Office ni LibreOffice instalados. | Sin cuentas, sin telemetría, sin CDN. Ni un byte de tus documentos sale de tu red local. | Arquitectura `.uvplugin`: visores y extensiones del shell en caliente. |
 
 | Aspecto | **Visor Universal** | Visor Electron típico |
@@ -59,9 +59,9 @@ Porque abrir un documento no debería costarte media docena de programas, una su
 | Office / Adobe | **0 dependencias** | Visores externos o nube |
 | Privacidad | **100 % local, sin cuentas** | Sujeta a cuentas y telemetría |
 | Plugins | **`.uvplugin` en caliente** | Extensiones con reinicio |
-| Formatos | **9 plugins, +48 extensiones** | Variable |
+| Formatos | **10 plugins, +52 extensiones** | Variable |
 
-<sub>Tamaño del binario release (puede variar ligeramente entre compilaciones); los nueve plugins oficiales añaden ~6,7 MB. Tiempos medidos en Windows 11 sobre el binario release: dependen del plugin y del tamaño del documento.</sub>
+<sub>Tamaño del binario release (puede variar ligeramente entre compilaciones); los diez plugins oficiales añaden ~6,7 MB. Tiempos medidos en Windows 11 sobre el binario release: dependen del plugin y del tamaño del documento.</sub>
 
 ## Linux
 
@@ -152,6 +152,7 @@ dist-plugins/
 ├── visor-pptx-1.1.1.uvplugin
 ├── visor-img-1.0.3.uvplugin
 ├── visor-epub-1.1.1.uvplugin
+├── visor-archive-1.0.0.uvplugin
 └── visor-share-1.0.0.uvplugin
 ```
 
@@ -168,7 +169,7 @@ También puedes generarlos tú mismo con `uv-pack` (ver [Crear un plugin](#crea-
 
 ## Plugins oficiales
 
-Nueve plugins oficiales (ocho visores de formatos + la extensión opcional de compartición LAN), un solo lenguaje: instalar, arrastrar, usar. Todos funcionan sin conexión a internet y bajo una CSP estricta.
+Diez plugins oficiales (nueve visores de formatos + la extensión opcional de compartición LAN), un solo lenguaje: instalar, arrastrar, usar. Todos funcionan sin conexión a internet y bajo una CSP estricta.
 
 | Plugin | Versión | Formatos / Tipo | Lo mejor |
 |:--|:---:|:--|:--|
@@ -180,6 +181,7 @@ Nueve plugins oficiales (ocho visores de formatos + la extensión opcional de co
 | **Visor PowerPoint** | `1.1.1` | `.pptx`, `.ppsx`, `.potx` | Presentación automática y edición WYSIWYG |
 | **Visor Imágenes** | `1.0.3` | `.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`, `.bmp`, `.ico`, `.avif` | Navegación por carpeta y portapapeles dual |
 | **Lector de eBooks** | `1.1.1` | `.epub`, `.fb2`, `.cbz` | Índice TOC, modo continuo tipo PDF, Sepia, marcadores y búsqueda |
+| **Visor de Comprimidos** | `1.0.0` | `.zip`, `.tar`, `.tgz`, `.gz` | Árbol de contenido, búsqueda, extracción selectiva y apertura directa en pestaña o vista dividida |
 | **Compartir con dispositivos** | `1.0.0` | Extensión del shell (LAN + QR) | Emparejamiento QR sin apps, envío PC ↔ Móvil y texto rápido |
 
 <details>

@@ -1,4 +1,5 @@
 import type {
+  ArchiveHostApi,
   EffectiveTheme,
   FileFilter,
   InstalledPluginInfo,
@@ -23,6 +24,9 @@ export interface HostContextOptions {
   saveFile: (bytes: Uint8Array, targetPath: string) => Promise<void>;
   pickFile: (filters?: FileFilter[]) => Promise<string | null>;
   pickSavePath: (defaultName: string, filters?: FileFilter[]) => Promise<string | null>;
+  pickFolder?: (title?: string) => Promise<string | null>;
+  openFile?: (path: string, options?: { split?: boolean }) => Promise<void>;
+  archive?: ArchiveHostApi;
   setDirty: (dirty: boolean) => void;
   setStatus: (items: StatusItems) => void;
   notify: (message: string, level?: ToastLevel) => void;
@@ -40,6 +44,7 @@ export class HostContext implements PluginHostContext {
   readonly pluginId: string;
   readonly assetBaseUrl: string;
   readonly nativePdf?: NativePdfRenderer;
+  readonly archive?: ArchiveHostApi;
 
   private readonly options: HostContextOptions;
 
@@ -48,6 +53,7 @@ export class HostContext implements PluginHostContext {
     this.pluginId = options.plugin.manifest.id;
     this.assetBaseUrl = pluginAssetUrl(this.pluginId, '');
     this.nativePdf = options.nativePdf;
+    this.archive = options.archive;
   }
 
   get filePath(): string {
@@ -89,6 +95,14 @@ export class HostContext implements PluginHostContext {
 
   pickSavePath(defaultName?: string, filters?: FileFilter[]): Promise<string | null> {
     return this.options.pickSavePath(defaultName ?? this.fileName, filters);
+  }
+
+  pickFolder(title?: string): Promise<string | null> {
+    return this.options.pickFolder ? this.options.pickFolder(title) : Promise.resolve(null);
+  }
+
+  openFile(path: string, options?: { split?: boolean }): Promise<void> {
+    return this.options.openFile ? this.options.openFile(path, options) : Promise.resolve();
   }
 
   setDirty(dirty: boolean): void {

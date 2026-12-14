@@ -443,6 +443,24 @@ body {
   background: var(--uv-accent);
 }
 
+.uv-tab.uv-tab-split-visible:not(.active) {
+  background: var(--uv-surface-2);
+  color: var(--uv-text);
+  box-shadow: inset 0 0 0 1px var(--uv-border-strong);
+}
+
+.uv-tab.uv-tab-split-visible:not(.active)::after {
+  content: "";
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--uv-text-muted);
+  opacity: 0.65;
+}
+
 .uv-tab:focus-visible {
   box-shadow: inset 0 0 0 2px var(--uv-accent);
 }
@@ -1632,6 +1650,165 @@ body {
 .uv-tab-pane.active {
   display: block;
   animation: uv-pane-in 0.16s ease-out both;
+}
+
+/* Vista dividida (Split View) --------------------------------------- */
+
+.uv-tool-btn[aria-pressed="true"] {
+  background: var(--uv-accent-soft);
+  color: var(--uv-accent);
+}
+
+.uv-tab-panes.uv-split-active {
+  flex-direction: row;
+  align-items: stretch;
+}
+
+.uv-tab-panes.uv-split-active .uv-tab-pane.uv-split-left,
+.uv-tab-panes.uv-split-active .uv-tab-pane.uv-split-right {
+  position: relative;
+  inset: auto;
+  display: flex;
+  flex-direction: column;
+  animation: none;
+}
+
+.uv-tab-panes.uv-split-active .uv-tab-pane.uv-split-left {
+  order: 1;
+  flex: 0 0 calc(var(--uv-split-ratio, 50%) - 3px);
+}
+
+.uv-tab-panes.uv-split-active .uv-tab-pane.uv-split-right {
+  order: 3;
+  flex: 1 1 0%;
+}
+
+.uv-tab-panes.uv-split-active .uv-tab-pane.uv-split-left .uv-plugin-container,
+.uv-tab-panes.uv-split-active .uv-tab-pane.uv-split-right .uv-plugin-container {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+}
+
+.uv-split-divider {
+  order: 2;
+  flex: 0 0 6px;
+  position: relative;
+  cursor: col-resize;
+  background: var(--uv-border);
+  transition: background-color 0.12s ease;
+  user-select: none;
+  touch-action: none;
+  z-index: 4;
+}
+
+.uv-split-divider::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 2px;
+  height: 28px;
+  border-radius: 999px;
+  transform: translate(-50%, -50%);
+  background: var(--uv-text-muted);
+  opacity: 0.45;
+  transition: opacity 0.12s ease, background-color 0.12s ease;
+}
+
+.uv-split-divider:hover,
+.uv-split-divider.dragging {
+  background: var(--uv-accent);
+}
+
+.uv-split-divider:hover::after,
+.uv-split-divider.dragging::after {
+  background: var(--uv-accent-contrast);
+  opacity: 0.95;
+}
+
+.uv-tab-panes.uv-split-resizing .uv-plugin-container {
+  pointer-events: none;
+  user-select: none;
+}
+
+.uv-split-pane-header {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 28px;
+  height: 28px;
+  padding: 0 8px 0 10px;
+  background: var(--uv-surface);
+  border-bottom: 1px solid var(--uv-border);
+  color: var(--uv-text-muted);
+  font-size: 11.5px;
+  user-select: none;
+}
+
+.uv-tab-panes.uv-split-active .uv-tab-pane.uv-split-left > .uv-split-pane-header,
+.uv-tab-panes.uv-split-active .uv-tab-pane.uv-split-right > .uv-split-pane-header {
+  display: flex;
+}
+
+.uv-tab-pane.uv-split-focused > .uv-split-pane-header {
+  color: var(--uv-text);
+  box-shadow: inset 0 2px 0 0 var(--uv-accent);
+}
+
+.uv-split-pane-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+}
+
+.uv-split-pane-icon .uv-file-glyph {
+  width: 14px;
+  height: 14px;
+}
+
+.uv-split-pane-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+
+.uv-tab-pane.uv-split-focused > .uv-split-pane-header .uv-split-pane-title {
+  font-weight: 600;
+}
+
+.uv-split-pane-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.uv-split-pane-btn {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--uv-text-muted);
+  cursor: pointer;
+  transition: background-color 0.1s ease, color 0.1s ease;
+}
+
+.uv-split-pane-btn .uv-icon {
+  width: 13px;
+  height: 13px;
+}
+
+.uv-split-pane-btn:hover {
+  background: var(--uv-surface-2);
+  color: var(--uv-text);
 }
 
 .uv-plugin-container {

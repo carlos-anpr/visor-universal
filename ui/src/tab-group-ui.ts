@@ -16,6 +16,7 @@ export interface TabContextMenuCallbacks {
   onAddToGroup(tabId: string, groupId: string): void;
   onRemoveFromGroup(tabId: string): void;
   onEditGroup(groupId: string): void;
+  onOpenInSplit?(tabId: string): void;
   onOpenFileLocation?(tabId: string): void;
   onSendToDevice?(tabId: string, deviceId: string): void;
   onQuickShareQr?(tabId: string): void;
@@ -450,6 +451,16 @@ export class TabGroupUI {
     }
 
     appendContextSeparator(element);
+    if (callbacks.onOpenInSplit && input.hasOtherTabs) {
+      const openInSplit = callbacks.onOpenInSplit;
+      appendContextItem(
+        element,
+        'Abrir en vista dividida',
+        activate(() => {
+          openInSplit(input.tabId);
+        })
+      );
+    }
     if (callbacks.onOpenFileLocation) {
       const openLocation = callbacks.onOpenFileLocation;
       appendContextItem(

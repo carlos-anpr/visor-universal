@@ -143,6 +143,7 @@
     rar: "archive",
     "7z": "archive",
     tar: "archive",
+    tgz: "archive",
     gz: "archive",
     bz2: "archive",
     xz: "archive",
@@ -224,6 +225,12 @@
     moon: svg('<path d="M20.2 14.8A8.2 8.2 0 0 1 9.2 3.8a8.5 8.5 0 1 0 11 11z"/>'),
     devices: svg(
       '<rect x="3" y="4.5" width="13" height="10" rx="1.6"/><path d="M6.5 18h6"/><rect x="14.5" y="9.5" width="6.5" height="10.5" rx="1.4" fill="var(--uv-surface, none)"/><circle cx="17.75" cy="17.5" r=".6" fill="currentColor" stroke="none"/>'
+    ),
+    split: svg(
+      '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M12 4.5v15"/>'
+    ),
+    swap: svg(
+      '<path d="M7 8h11l-3-3"/><path d="M17 16H6l3 3"/>'
     ),
     fileUnknown: svg(
       '<path d="M7 3.5h6.5l4 4V19a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5z"/><path d="M13.5 3.5v4h4"/><path d="M10.2 11.4c.3-.8 1-1.3 1.9-1.3 1.1 0 1.9.8 1.9 1.8 0 1.5-1.9 1.7-1.9 3.1"/><circle cx="12.1" cy="17" r=".9" fill="currentColor" stroke="none"/>'
@@ -881,6 +888,7 @@
       this.pluginId = options.plugin.manifest.id;
       this.assetBaseUrl = pluginAssetUrl(this.pluginId, "");
       this.nativePdf = options.nativePdf;
+      this.archive = options.archive;
     }
     get filePath() {
       return this.options.getFilePath();
@@ -910,6 +918,12 @@
     }
     pickSavePath(defaultName, filters) {
       return this.options.pickSavePath(defaultName ?? this.fileName, filters);
+    }
+    pickFolder(title) {
+      return this.options.pickFolder ? this.options.pickFolder(title) : Promise.resolve(null);
+    }
+    openFile(path, options) {
+      return this.options.openFile ? this.options.openFile(path, options) : Promise.resolve();
     }
     setDirty(dirty) {
       this.options.setDirty(dirty);
@@ -3401,6 +3415,16 @@ Aceptar = Guardar todos y salir`
         );
       }
       appendContextSeparator(element);
+      if (callbacks.onOpenInSplit && input.hasOtherTabs) {
+        const openInSplit = callbacks.onOpenInSplit;
+        appendContextItem(
+          element,
+          "Abrir en vista dividida",
+          activate(() => {
+            openInSplit(input.tabId);
+          })
+        );
+      }
       if (callbacks.onOpenFileLocation) {
         const openLocation = callbacks.onOpenFileLocation;
         appendContextItem(
@@ -3708,9 +3732,13 @@ Aceptar = Guardar todos y salir`
       iconExtension: "html"
     }
   ];
+  var STORAGE_SPLIT_RATIO = "uv-split-ratio";
   var state = {
     tabs: [],
     activeTabId: null,
+    splitLeftTabId: null,
+    splitRightTabId: null,
+    splitRatio: 0.5,
     plugins: [],
     theme: "system",
     effectiveTheme: "light",
@@ -3732,6 +3760,8 @@ Aceptar = Guardar todos y salir`
   var statusPluginEl;
   var openBtn;
   var saveBtn;
+  var splitBtn;
+  var splitDividerEl;
   var pluginsBtn;
   var devicesBtn;
   var pluginsBadgeEl;
@@ -3945,6 +3975,8 @@ Aceptar = Guardar todos y salir`
     statusPluginEl = requireElement("status-plugin");
     openBtn = requireElement("uv-btn-open");
     saveBtn = requireElement("uv-btn-save");
+    splitBtn = requireElement("uv-btn-split");
+    splitDividerEl = requireElement("uv-split-divider");
     pluginsBtn = requireElement("uv-btn-plugins");
     devicesBtn = requireElement("uv-btn-devices");
     pluginsBadgeEl = requireElement("uv-plugins-badge");
@@ -3981,6 +4013,10 @@ Aceptar = Guardar todos y salir`
     saveBtn.addEventListener("click", () => {
       void saveActive(false);
     });
+    splitBtn.addEventListener("click", () => {
+      toggleSplitView();
+    });
+    wireSplitView();
     pluginsBtn.addEventListener("click", () => {
       pluginManager?.open();
     });
@@ -4309,6 +4345,9 @@ Aceptar = Guardar todos y salir`
       onEditGroup: (groupId) => {
         openGroupPopoverFor(groupId);
       },
+      onOpenInSplit: (tabId) => {
+        openTabInSplit(tabId);
+      },
       onOpenFileLocation: (tabId) => {
         void openTabFileLocation(tabId);
       },
@@ -4456,6 +4495,21 @@ Aceptar = Guardar todos y salir`
         keywords: "grupo pestaña chrome"
       });
     }
+    if (state.tabs.filter((tab) => !tab.closed).length >= 2) {
+      actions.push({
+        id: "toggle-split",
+        label: isSplitActive() ? "Cerrar vista dividida" : "Activar vista dividida",
+        shortcut: "Ctrl+\\",
+        keywords: "dividir split dos documentos lado paralelo comparar"
+      });
+    }
+    if (isSplitActive()) {
+      actions.push({
+        id: "swap-split",
+        label: "Intercambiar paneles en vista dividida",
+        keywords: "intercambiar swap izquierda derecha split dividir"
+      });
+    }
     if (isSharePluginEnabled()) {
       actions.push({
         id: "devices",
@@ -4478,6 +4532,10 @@ Aceptar = Guardar todos y salir`
       saveStateSoon();
     } else if (actionId === "group-active-tab") {
       groupActiveTabShortcut();
+    } else if (actionId === "toggle-split") {
+      toggleSplitView();
+    } else if (actionId === "swap-split") {
+      swapSplitPanes();
     } else if (actionId === "devices") {
       void shareDevicesUI?.openDevices(false);
     }
@@ -5709,10 +5767,290 @@ Aceptar = Guardar todos y salir`
     });
     return tab.loadPromise;
   }
+  function isSplitActive() {
+    if (!state.splitLeftTabId || !state.splitRightTabId) {
+      return false;
+    }
+    if (state.splitLeftTabId === state.splitRightTabId) {
+      return false;
+    }
+    const hasLeft = state.tabs.some((tab) => !tab.closed && tab.id === state.splitLeftTabId);
+    const hasRight = state.tabs.some((tab) => !tab.closed && tab.id === state.splitRightTabId);
+    return hasLeft && hasRight;
+  }
+  function clampSplitRatio(value) {
+    if (!Number.isFinite(value)) {
+      return 0.5;
+    }
+    return Math.max(0.2, Math.min(0.8, value));
+  }
+  function loadSavedSplitRatio() {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_SPLIT_RATIO);
+      if (raw) {
+        return clampSplitRatio(Number.parseFloat(raw));
+      }
+    } catch {
+    }
+    return 0.5;
+  }
+  function saveSplitRatio(ratio) {
+    try {
+      window.localStorage.setItem(STORAGE_SPLIT_RATIO, ratio.toFixed(4));
+    } catch {
+    }
+  }
+  var splitResizeRaf = 0;
+  function notifyPluginsResize() {
+    if (splitResizeRaf) {
+      cancelAnimationFrame(splitResizeRaf);
+    }
+    splitResizeRaf = requestAnimationFrame(() => {
+      splitResizeRaf = 0;
+      window.dispatchEvent(new Event("resize"));
+    });
+  }
+  function ensureSplitPaneHeader(tab, side) {
+    let header = tab.pane.querySelector(":scope > .uv-split-pane-header");
+    if (!header) {
+      header = document.createElement("div");
+      header.className = "uv-split-pane-header";
+      tab.pane.prepend(header);
+    }
+    header.dataset.splitSide = side;
+    header.dataset.tabId = tab.id;
+    const dirtyText = tab.dirty ? " •" : "";
+    const swapTitle = "Intercambiar paneles";
+    const closeTitle = "Cerrar vista dividida (mantiene las pestañas abiertas)";
+    header.innerHTML = `
+    <span class="uv-split-pane-icon ${fileKindClass(tab.extension)}">${fileIconSvg(tab.extension)}</span>
+    <span class="uv-split-pane-title" title="${escapeAttr(tab.filePath)}">${escapeHtml(tab.fileName)}${dirtyText}</span>
+    <span class="uv-split-pane-actions">
+      <button type="button" class="uv-split-pane-btn" data-split-action="swap" title="${escapeAttr(swapTitle)}" aria-label="${escapeAttr(swapTitle)}">${icons.swap}</button>
+      <button type="button" class="uv-split-pane-btn" data-split-action="close" title="${escapeAttr(closeTitle)}" aria-label="${escapeAttr(closeTitle)}">${icons.close}</button>
+    </span>`;
+  }
+  function syncSplitLayout(triggerResize = false) {
+    const openCount = state.tabs.filter((tab) => !tab.closed).length;
+    const split = isSplitActive();
+    if (!split) {
+      state.splitLeftTabId = null;
+      state.splitRightTabId = null;
+    }
+    const wasSplit = panesEl.classList.contains("uv-split-active");
+    panesEl.classList.toggle("uv-split-active", split);
+    splitDividerEl.hidden = !split;
+    if (split) {
+      panesEl.style.setProperty("--uv-split-ratio", `${(state.splitRatio * 100).toFixed(2)}%`);
+    } else {
+      panesEl.style.removeProperty("--uv-split-ratio");
+    }
+    for (const tab of state.tabs) {
+      if (tab.closed) {
+        continue;
+      }
+      const isLeft = split && tab.id === state.splitLeftTabId;
+      const isRight = split && tab.id === state.splitRightTabId;
+      const isActive = tab.id === state.activeTabId;
+      tab.pane.classList.toggle("uv-split-left", isLeft);
+      tab.pane.classList.toggle("uv-split-right", isRight);
+      tab.pane.classList.toggle("uv-split-focused", split && isActive && (isLeft || isRight));
+      tab.pane.classList.toggle("active", split ? isLeft || isRight : isActive);
+      if (isLeft) {
+        ensureSplitPaneHeader(tab, "left");
+      } else if (isRight) {
+        ensureSplitPaneHeader(tab, "right");
+      }
+    }
+    splitBtn.disabled = !split && openCount < 2;
+    splitBtn.setAttribute("aria-pressed", String(split));
+    splitBtn.title = split ? "Cerrar vista dividida (Ctrl+\\)" : openCount < 2 ? "Vista dividida (abre al menos dos documentos)" : "Vista dividida (Ctrl+\\)";
+    if (triggerResize || wasSplit !== split) {
+      notifyPluginsResize();
+    }
+  }
+  function wireSplitView() {
+    state.splitRatio = loadSavedSplitRatio();
+    panesEl.addEventListener(
+      "pointerdown",
+      (event) => {
+        if (!isSplitActive()) {
+          return;
+        }
+        const target = event.target;
+        const actionBtn = target?.closest("[data-split-action]");
+        if (actionBtn) {
+          return;
+        }
+        const paneEl = target?.closest(".uv-tab-pane");
+        const tabId = paneEl?.dataset.tabId;
+        if (tabId && tabId !== state.activeTabId && (tabId === state.splitLeftTabId || tabId === state.splitRightTabId)) {
+          activateTab(tabId);
+        }
+      },
+      true
+    );
+    panesEl.addEventListener("click", (event) => {
+      const target = event.target;
+      const actionBtn = target?.closest("[data-split-action]");
+      if (!actionBtn) {
+        return;
+      }
+      const action = actionBtn.dataset.splitAction;
+      if (action === "swap") {
+        swapSplitPanes();
+      } else if (action === "close") {
+        const header = actionBtn.closest(".uv-split-pane-header");
+        const closedTabId = header?.dataset.tabId ?? null;
+        const keepId = closedTabId === state.splitLeftTabId ? state.splitRightTabId : closedTabId === state.splitRightTabId ? state.splitLeftTabId : state.activeTabId;
+        closeSplitView(keepId);
+      }
+    });
+    splitDividerEl.addEventListener("dblclick", () => {
+      state.splitRatio = 0.5;
+      saveSplitRatio(state.splitRatio);
+      syncSplitLayout(true);
+    });
+    splitDividerEl.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0 || !isSplitActive()) {
+        return;
+      }
+      event.preventDefault();
+      splitDividerEl.setPointerCapture(event.pointerId);
+      splitDividerEl.classList.add("dragging");
+      panesEl.classList.add("uv-split-resizing");
+      const updateFromClientX = (clientX) => {
+        const rect = panesEl.getBoundingClientRect();
+        if (rect.width <= 0) {
+          return;
+        }
+        state.splitRatio = clampSplitRatio((clientX - rect.left) / rect.width);
+        panesEl.style.setProperty("--uv-split-ratio", `${(state.splitRatio * 100).toFixed(2)}%`);
+      };
+      const onMove = (moveEvent) => {
+        updateFromClientX(moveEvent.clientX);
+      };
+      const onUp = (upEvent) => {
+        splitDividerEl.removeEventListener("pointermove", onMove);
+        splitDividerEl.removeEventListener("pointerup", onUp);
+        splitDividerEl.removeEventListener("pointercancel", onUp);
+        if (splitDividerEl.hasPointerCapture(upEvent.pointerId)) {
+          splitDividerEl.releasePointerCapture(upEvent.pointerId);
+        }
+        splitDividerEl.classList.remove("dragging");
+        panesEl.classList.remove("uv-split-resizing");
+        saveSplitRatio(state.splitRatio);
+        notifyPluginsResize();
+      };
+      splitDividerEl.addEventListener("pointermove", onMove);
+      splitDividerEl.addEventListener("pointerup", onUp);
+      splitDividerEl.addEventListener("pointercancel", onUp);
+    });
+  }
+  function openTabInSplit(tabId) {
+    const target = state.tabs.find((item) => item.id === tabId && !item.closed);
+    if (!target) {
+      return;
+    }
+    const openTabs = state.tabs.filter((item) => !item.closed);
+    if (openTabs.length < 2) {
+      notify("Abre al menos dos documentos para usar la vista dividida.", "info");
+      return;
+    }
+    if (isSplitActive()) {
+      if (tabId === state.splitLeftTabId || tabId === state.splitRightTabId) {
+        activateTab(tabId);
+        return;
+      }
+      state.splitRightTabId = tabId;
+      if (state.splitLeftTabId === tabId) {
+        const other = openTabs.find((item) => item.id !== tabId);
+        state.splitLeftTabId = other?.id ?? null;
+      }
+    } else {
+      const current = activeTab();
+      if (current && current.id !== tabId) {
+        state.splitLeftTabId = current.id;
+        state.splitRightTabId = tabId;
+      } else {
+        const other = openTabs.find((item) => item.id !== tabId);
+        if (!other) {
+          return;
+        }
+        state.splitLeftTabId = tabId;
+        state.splitRightTabId = other.id;
+      }
+    }
+    const leftTab = state.tabs.find((item) => item.id === state.splitLeftTabId && !item.closed);
+    const rightTab = state.tabs.find((item) => item.id === state.splitRightTabId && !item.closed);
+    if (leftTab?.mode === "deferred") {
+      void loadTab(leftTab);
+    }
+    if (rightTab?.mode === "deferred") {
+      void loadTab(rightTab);
+    }
+    activateTab(tabId);
+  }
+  function toggleSplitView() {
+    if (isSplitActive()) {
+      closeSplitView();
+      return;
+    }
+    const openTabs = state.tabs.filter((item) => !item.closed);
+    if (openTabs.length < 2) {
+      notify("Abre al menos dos documentos para usar la vista dividida.", "info");
+      return;
+    }
+    const current = activeTab() ?? openTabs[0];
+    const currentIndex = openTabs.indexOf(current);
+    const companion = openTabs[currentIndex + 1] ?? openTabs[currentIndex - 1] ?? openTabs[0];
+    if (!companion || companion.id === current.id) {
+      return;
+    }
+    state.splitLeftTabId = current.id;
+    state.splitRightTabId = companion.id;
+    if (companion.mode === "deferred") {
+      void loadTab(companion);
+    }
+    syncSplitLayout(true);
+    renderTabBar();
+  }
+  function swapSplitPanes() {
+    if (!isSplitActive()) {
+      return;
+    }
+    const prevLeft = state.splitLeftTabId;
+    state.splitLeftTabId = state.splitRightTabId;
+    state.splitRightTabId = prevLeft;
+    syncSplitLayout(true);
+    renderTabBar();
+  }
+  function closeSplitView(keepTabId) {
+    if (!isSplitActive()) {
+      return;
+    }
+    const targetId = keepTabId && state.tabs.some((item) => !item.closed && item.id === keepTabId) ? keepTabId : state.activeTabId;
+    state.splitLeftTabId = null;
+    state.splitRightTabId = null;
+    if (targetId) {
+      activateTab(targetId);
+    } else {
+      syncSplitLayout(true);
+      renderTabBar();
+    }
+  }
   function activateTab(tabId) {
     const tab = state.tabs.find((item) => item.id === tabId && !item.closed);
     if (!tab) {
       return;
+    }
+    const prevActiveId = state.activeTabId;
+    if (isSplitActive() && tabId !== state.splitLeftTabId && tabId !== state.splitRightTabId) {
+      if (prevActiveId === state.splitLeftTabId) {
+        state.splitLeftTabId = tabId;
+      } else {
+        state.splitRightTabId = tabId;
+      }
     }
     state.activeTabId = tabId;
     writeLocalStorage(STORAGE_ACTIVE_TAB, tab.filePath);
@@ -5723,9 +6061,7 @@ Aceptar = Guardar todos y salir`
       }
       saveStateSoon();
     }
-    for (const item of state.tabs) {
-      item.pane.classList.toggle("active", item.id === tabId);
-    }
+    syncSplitLayout();
     renderTabBar();
     updateWorkspaceVisibility();
     updateStatusbar();
@@ -5909,6 +6245,7 @@ Aceptar = Guardar todos y salir`
         parts.push(renderGroupHeader(group, openTabs));
       }
       const active = tab.id === state.activeTabId;
+      const splitVisible = !active && isSplitActive() && (tab.id === state.splitLeftTabId || tab.id === state.splitRightTabId);
       const dirtyMark = tab.dirty ? '<span class="uv-tab-dirty" title="Cambios sin guardar">•</span>' : "";
       const modeClass = tab.mode === "loading" ? " uv-tab-loading" : tab.mode === "deferred" ? " uv-tab-deferred" : "";
       let groupClass = "";
@@ -5921,7 +6258,7 @@ Aceptar = Guardar todos y salir`
       }
       const tooltip = group ? `${tab.filePath}
 Grupo: ${group.title.trim() || "Sin nombre"}` : tab.filePath;
-      parts.push(`<div class="uv-tab${active ? " active" : ""}${modeClass}${groupClass}" role="tab" aria-selected="${active}" aria-busy="${tab.mode === "loading"}" tabindex="${active ? "0" : "-1"}" data-tab-id="${escapeAttr(tab.id)}"${groupAttrs}${hiddenAttr} title="${escapeAttr(tooltip)}">
+      parts.push(`<div class="uv-tab${active ? " active" : ""}${splitVisible ? " uv-tab-split-visible" : ""}${modeClass}${groupClass}" role="tab" aria-selected="${active}" aria-busy="${tab.mode === "loading"}" tabindex="${active ? "0" : "-1"}" data-tab-id="${escapeAttr(tab.id)}"${groupAttrs}${hiddenAttr} title="${escapeAttr(tooltip)}">
         <span class="uv-tab-icon ${fileKindClass(tab.extension)}">${fileIconSvg(tab.extension)}</span>
         <span class="uv-tab-title">${escapeHtml(tab.fileName)}</span>
         ${dirtyMark}
@@ -5939,6 +6276,7 @@ Grupo: ${group.title.trim() || "Sin nombre"}` : tab.filePath;
     }
     scrollActiveTabIntoView();
     updateTabsOverflow();
+    syncSplitLayout();
     refreshTabsMenuIfOpen();
   }
   function renderGroupHeader(group, openTabs) {
@@ -6253,7 +6591,9 @@ Grupo: ${group.title.trim() || "Sin nombre"}` : tab.filePath;
     }
     const existing = state.tabs.find((tab) => !tab.closed && samePath(tab.filePath, filePath));
     if (existing) {
-      if (options.activate !== false) {
+      if (options.split) {
+        openTabInSplit(existing.id);
+      } else if (options.activate !== false) {
         activateTab(existing.id);
       }
       return;
@@ -6271,7 +6611,9 @@ Grupo: ${group.title.trim() || "Sin nombre"}` : tab.filePath;
       const tab = createTabModel(filePath, meta);
       showLoadingPane(tab, "Abriendo documento…", tab.fileName);
       renderTabBar();
-      if (options.activate !== false) {
+      if (options.split && state.tabs.filter((item) => !item.closed).length >= 2) {
+        openTabInSplit(tab.id);
+      } else if (options.activate !== false) {
         activateTab(tab.id);
       } else {
         updateWorkspaceVisibility();
@@ -6424,6 +6766,13 @@ Grupo: ${group.title.trim() || "Sin nombre"}` : tab.filePath;
         defaultName,
         filters: filters ?? defaultSaveFilters(plugin)
       }),
+      pickFolder: async (title) => invoke("open_folder_dialog", {
+        title: title ?? null
+      }),
+      openFile: async (path, options) => {
+        await openFile(path, { split: options?.split === true });
+      },
+      archive: createArchiveHostApi(() => tab.filePath),
       setDirty: (dirty) => setTabDirty(tab, dirty),
       setStatus: (items) => setTabStatus(tab, items),
       notify: (message, level) => notify(message, level ?? "info"),
@@ -6434,6 +6783,24 @@ Grupo: ${group.title.trim() || "Sin nombre"}` : tab.filePath;
       }),
       nativePdf: isLinuxHost() && hasTauri() ? nativePdfRenderer : void 0
     });
+  }
+  function createArchiveHostApi(getDefaultArchivePath) {
+    return {
+      list: (archivePath) => invoke("archive_list", { path: archivePath ?? getDefaultArchivePath() }),
+      extractEntryTemp: (entryPath, archivePath) => invoke("archive_extract_entry_temp", {
+        archivePath: archivePath ?? getDefaultArchivePath(),
+        entryPath
+      }),
+      extractEntryTo: (entryPath, destPath, archivePath) => invoke("archive_extract_entry_to", {
+        archivePath: archivePath ?? getDefaultArchivePath(),
+        entryPath,
+        destPath
+      }),
+      extractAll: (destDir, archivePath) => invoke("archive_extract_all", {
+        archivePath: archivePath ?? getDefaultArchivePath(),
+        destDir
+      })
+    };
   }
   var nativePdfRenderer = {
     open: (bytes) => invokeBytes("pdf_native_open", bytes),
@@ -6674,12 +7041,19 @@ Grupo: ${group.title.trim() || "Sin nombre"}` : tab.filePath;
           tabGroupUI?.closeGroupPopover();
         }
       }
+      const wasInSplit = state.splitLeftTabId === tabId || state.splitRightTabId === tabId;
+      const otherSplitId = state.splitLeftTabId === tabId ? state.splitRightTabId : state.splitRightTabId === tabId ? state.splitLeftTabId : null;
+      if (wasInSplit) {
+        state.splitLeftTabId = null;
+        state.splitRightTabId = null;
+      }
       if (state.activeTabId === tabId) {
         state.activeTabId = null;
-        const next = state.tabs[Math.min(index, state.tabs.length - 1)];
+        const next = (otherSplitId ? state.tabs.find((item) => item.id === otherSplitId && !item.closed) : null) ?? state.tabs[Math.min(index, state.tabs.length - 1)];
         if (next) {
           activateTab(next.id);
         } else {
+          syncSplitLayout(wasInSplit);
           updateWorkspaceVisibility();
           renderTabBar();
           updateStatusbar();
@@ -6687,6 +7061,7 @@ Grupo: ${group.title.trim() || "Sin nombre"}` : tab.filePath;
           updateTitle();
         }
       } else {
+        syncSplitLayout(wasInSplit);
         renderTabBar();
         updateWorkspaceVisibility();
       }
@@ -7168,6 +7543,11 @@ Grupo: ${group.title.trim() || "Sin nombre"}` : tab.filePath;
         return;
       }
       if (document.querySelector(".uv-modal-backdrop")) {
+        return;
+      }
+      if (!event.shiftKey && (event.code === "Backslash" || key === "\\")) {
+        event.preventDefault();
+        toggleSplitView();
         return;
       }
       if (!event.shiftKey && lower === "n") {

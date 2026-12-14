@@ -37,6 +37,10 @@
           <span class="uv-tool-icon" data-icon="save"></span>
           <span class="uv-tool-label">Guardar</span>
         </button>
+        <button type="button" class="uv-tool-btn" id="uv-btn-split" title="Vista dividida (Ctrl+\)" aria-pressed="false" disabled>
+          <span class="uv-tool-icon" data-icon="split"></span>
+          <span class="uv-tool-label">Dividir</span>
+        </button>
         <button type="button" class="uv-tool-btn" id="uv-btn-devices" title="Dispositivos emparejados" hidden>
           <span class="uv-tool-icon" data-icon="devices"></span>
           <span class="uv-tool-label">Dispositivos</span>
@@ -54,7 +58,9 @@
 
     <main id="workspace" class="uv-workspace">
       <section id="uv-welcome" class="uv-welcome" aria-label="Bienvenida" hidden></section>
-      <div id="uv-tab-panes" class="uv-tab-panes" hidden></div>
+      <div id="uv-tab-panes" class="uv-tab-panes" hidden>
+        <div id="uv-split-divider" class="uv-split-divider" role="separator" aria-orientation="vertical" aria-label="Redimensionar vista dividida" title="Arrastra para ajustar · Doble clic para centrar" hidden></div>
+      </div>
       <div id="uv-boot-screen" class="uv-boot-screen" role="status" aria-live="polite">
         <div class="uv-spinner"></div>
         <p class="uv-boot-text">Cargando Visor Universal…</p>

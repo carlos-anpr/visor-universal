@@ -1,4 +1,7 @@
 import type {
+  ArchiveExtractResult,
+  ArchiveHostApi,
+  ArchiveListing,
   EffectiveTheme,
   FileFilter,
   FileMeta,
@@ -158,6 +161,9 @@ interface Tab {
 interface ShellState {
   tabs: Tab[];
   activeTabId: string | null;
+  splitLeftTabId: string | null;
+  splitRightTabId: string | null;
+  splitRatio: number;
   plugins: InstalledPluginInfo[];
   theme: ThemeMode;
   effectiveTheme: EffectiveTheme;
@@ -169,9 +175,14 @@ interface ShellState {
   savedTabGroupMap: Record<string, string>;
 }
 
+const STORAGE_SPLIT_RATIO = 'uv-split-ratio';
+
 const state: ShellState = {
   tabs: [],
   activeTabId: null,
+  splitLeftTabId: null,
+  splitRightTabId: null,
+  splitRatio: 0.5,
   plugins: [],
   theme: 'system',
   effectiveTheme: 'light',
@@ -195,6 +206,8 @@ let statusRightEl!: HTMLElement;
 let statusPluginEl!: HTMLElement;
 let openBtn!: HTMLButtonElement;
 let saveBtn!: HTMLButtonElement;
+let splitBtn!: HTMLButtonElement;
+let splitDividerEl!: HTMLElement;
 let pluginsBtn!: HTMLButtonElement;
 let devicesBtn!: HTMLButtonElement;
 let pluginsBadgeEl!: HTMLElement;
@@ -464,6 +477,8 @@ function cacheElements(): void {
   statusPluginEl = requireElement('status-plugin');
   openBtn = requireElement('uv-btn-open');
   saveBtn = requireElement('uv-btn-save');
+  splitBtn = requireElement('uv-btn-split');
+  splitDividerEl = requireElement('uv-split-divider');
   pluginsBtn = requireElement('uv-btn-plugins');
   devicesBtn = requireElement('uv-btn-devices');
   pluginsBadgeEl = requireElement('uv-plugins-badge');
@@ -507,6 +522,10 @@ function wireToolbar(): void {
   saveBtn.addEventListener('click', () => {
     void saveActive(false);
   });
+  splitBtn.addEventListener('click', () => {
+    toggleSplitView();
+  });
+  wireSplitView();
   pluginsBtn.addEventListener('click', () => {
     pluginManager?.open();
   });
@@ -877,6 +896,9 @@ function tabContextMenuCallbacks(): TabContextMenuCallbacks {
     onEditGroup: (groupId) => {
       openGroupPopoverFor(groupId);
     },
+    onOpenInSplit: (tabId) => {
+      openTabInSplit(tabId);
+    },
     onOpenFileLocation: (tabId) => {
       void openTabFileLocation(tabId);
     },
@@ -1038,6 +1060,21 @@ function buildCommandPaletteData(): CommandPaletteData {
       keywords: 'grupo pestaña chrome'
     });
   }
+  if (state.tabs.filter((tab) => !tab.closed).length >= 2) {
+    actions.push({
+      id: 'toggle-split',
+      label: isSplitActive() ? 'Cerrar vista dividida' : 'Activar vista dividida',
+      shortcut: 'Ctrl+\\',
+      keywords: 'dividir split dos documentos lado paralelo comparar'
+    });
+  }
+  if (isSplitActive()) {
+    actions.push({
+      id: 'swap-split',
+      label: 'Intercambiar paneles en vista dividida',
+      keywords: 'intercambiar swap izquierda derecha split dividir'
+    });
+  }
   if (isSharePluginEnabled()) {
     actions.push({
       id: 'devices',
@@ -1062,6 +1099,10 @@ function runPaletteAction(actionId: string): void {
     saveStateSoon();
   } else if (actionId === 'group-active-tab') {
     groupActiveTabShortcut();
+  } else if (actionId === 'toggle-split') {
+    toggleSplitView();
+  } else if (actionId === 'swap-split') {
+    swapSplitPanes();
   } else if (actionId === 'devices') {
     void shareDevicesUI?.openDevices(false);
   }
@@ -2567,10 +2608,330 @@ async function loadTab(tab: Tab): Promise<void> {
   return tab.loadPromise;
 }
 
+function isSplitActive(): boolean {
+  if (!state.splitLeftTabId || !state.splitRightTabId) {
+    return false;
+  }
+  if (state.splitLeftTabId === state.splitRightTabId) {
+    return false;
+  }
+  const hasLeft = state.tabs.some((tab) => !tab.closed && tab.id === state.splitLeftTabId);
+  const hasRight = state.tabs.some((tab) => !tab.closed && tab.id === state.splitRightTabId);
+  return hasLeft && hasRight;
+}
+
+function clampSplitRatio(value: number): number {
+  if (!Number.isFinite(value)) {
+    return 0.5;
+  }
+  return Math.max(0.2, Math.min(0.8, value));
+}
+
+function loadSavedSplitRatio(): number {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_SPLIT_RATIO);
+    if (raw) {
+      return clampSplitRatio(Number.parseFloat(raw));
+    }
+  } catch {
+    // localStorage no disponible
+  }
+  return 0.5;
+}
+
+function saveSplitRatio(ratio: number): void {
+  try {
+    window.localStorage.setItem(STORAGE_SPLIT_RATIO, ratio.toFixed(4));
+  } catch {
+    // ignorar
+  }
+}
+
+let splitResizeRaf = 0;
+function notifyPluginsResize(): void {
+  if (splitResizeRaf) {
+    cancelAnimationFrame(splitResizeRaf);
+  }
+  splitResizeRaf = requestAnimationFrame(() => {
+    splitResizeRaf = 0;
+    window.dispatchEvent(new Event('resize'));
+  });
+}
+
+function ensureSplitPaneHeader(tab: Tab, side: 'left' | 'right'): void {
+  let header = tab.pane.querySelector<HTMLElement>(':scope > .uv-split-pane-header');
+  if (!header) {
+    header = document.createElement('div');
+    header.className = 'uv-split-pane-header';
+    tab.pane.prepend(header);
+  }
+  header.dataset.splitSide = side;
+  header.dataset.tabId = tab.id;
+  const dirtyText = tab.dirty ? ' •' : '';
+  const swapTitle = 'Intercambiar paneles';
+  const closeTitle = 'Cerrar vista dividida (mantiene las pestañas abiertas)';
+  header.innerHTML = `
+    <span class="uv-split-pane-icon ${fileKindClass(tab.extension)}">${fileIconSvg(tab.extension)}</span>
+    <span class="uv-split-pane-title" title="${escapeAttr(tab.filePath)}">${escapeHtml(tab.fileName)}${dirtyText}</span>
+    <span class="uv-split-pane-actions">
+      <button type="button" class="uv-split-pane-btn" data-split-action="swap" title="${escapeAttr(swapTitle)}" aria-label="${escapeAttr(swapTitle)}">${icons.swap}</button>
+      <button type="button" class="uv-split-pane-btn" data-split-action="close" title="${escapeAttr(closeTitle)}" aria-label="${escapeAttr(closeTitle)}">${icons.close}</button>
+    </span>`;
+}
+
+function syncSplitLayout(triggerResize = false): void {
+  const openCount = state.tabs.filter((tab) => !tab.closed).length;
+  const split = isSplitActive();
+  if (!split) {
+    state.splitLeftTabId = null;
+    state.splitRightTabId = null;
+  }
+
+  const wasSplit = panesEl.classList.contains('uv-split-active');
+  panesEl.classList.toggle('uv-split-active', split);
+  splitDividerEl.hidden = !split;
+  if (split) {
+    panesEl.style.setProperty('--uv-split-ratio', `${(state.splitRatio * 100).toFixed(2)}%`);
+  } else {
+    panesEl.style.removeProperty('--uv-split-ratio');
+  }
+
+  for (const tab of state.tabs) {
+    if (tab.closed) {
+      continue;
+    }
+    const isLeft = split && tab.id === state.splitLeftTabId;
+    const isRight = split && tab.id === state.splitRightTabId;
+    const isActive = tab.id === state.activeTabId;
+    tab.pane.classList.toggle('uv-split-left', isLeft);
+    tab.pane.classList.toggle('uv-split-right', isRight);
+    tab.pane.classList.toggle('uv-split-focused', split && isActive && (isLeft || isRight));
+    tab.pane.classList.toggle('active', split ? isLeft || isRight : isActive);
+    if (isLeft) {
+      ensureSplitPaneHeader(tab, 'left');
+    } else if (isRight) {
+      ensureSplitPaneHeader(tab, 'right');
+    }
+  }
+
+  splitBtn.disabled = !split && openCount < 2;
+  splitBtn.setAttribute('aria-pressed', String(split));
+  splitBtn.title = split
+    ? 'Cerrar vista dividida (Ctrl+\\)'
+    : openCount < 2
+      ? 'Vista dividida (abre al menos dos documentos)'
+      : 'Vista dividida (Ctrl+\\)';
+
+  if (triggerResize || wasSplit !== split) {
+    notifyPluginsResize();
+  }
+}
+
+function wireSplitView(): void {
+  state.splitRatio = loadSavedSplitRatio();
+
+  panesEl.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (!isSplitActive()) {
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      const actionBtn = target?.closest<HTMLButtonElement>('[data-split-action]');
+      if (actionBtn) {
+        return;
+      }
+      const paneEl = target?.closest<HTMLElement>('.uv-tab-pane');
+      const tabId = paneEl?.dataset.tabId;
+      if (tabId && tabId !== state.activeTabId && (tabId === state.splitLeftTabId || tabId === state.splitRightTabId)) {
+        activateTab(tabId);
+      }
+    },
+    true
+  );
+
+  panesEl.addEventListener('click', (event) => {
+    const target = event.target as HTMLElement | null;
+    const actionBtn = target?.closest<HTMLButtonElement>('[data-split-action]');
+    if (!actionBtn) {
+      return;
+    }
+    const action = actionBtn.dataset.splitAction;
+    if (action === 'swap') {
+      swapSplitPanes();
+    } else if (action === 'close') {
+      const header = actionBtn.closest<HTMLElement>('.uv-split-pane-header');
+      const closedTabId = header?.dataset.tabId ?? null;
+      const keepId =
+        closedTabId === state.splitLeftTabId
+          ? state.splitRightTabId
+          : closedTabId === state.splitRightTabId
+            ? state.splitLeftTabId
+            : state.activeTabId;
+      closeSplitView(keepId);
+    }
+  });
+
+  splitDividerEl.addEventListener('dblclick', () => {
+    state.splitRatio = 0.5;
+    saveSplitRatio(state.splitRatio);
+    syncSplitLayout(true);
+  });
+
+  splitDividerEl.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || !isSplitActive()) {
+      return;
+    }
+    event.preventDefault();
+    splitDividerEl.setPointerCapture(event.pointerId);
+    splitDividerEl.classList.add('dragging');
+    panesEl.classList.add('uv-split-resizing');
+
+    const updateFromClientX = (clientX: number): void => {
+      const rect = panesEl.getBoundingClientRect();
+      if (rect.width <= 0) {
+        return;
+      }
+      state.splitRatio = clampSplitRatio((clientX - rect.left) / rect.width);
+      panesEl.style.setProperty('--uv-split-ratio', `${(state.splitRatio * 100).toFixed(2)}%`);
+    };
+
+    const onMove = (moveEvent: PointerEvent): void => {
+      updateFromClientX(moveEvent.clientX);
+    };
+
+    const onUp = (upEvent: PointerEvent): void => {
+      splitDividerEl.removeEventListener('pointermove', onMove);
+      splitDividerEl.removeEventListener('pointerup', onUp);
+      splitDividerEl.removeEventListener('pointercancel', onUp);
+      if (splitDividerEl.hasPointerCapture(upEvent.pointerId)) {
+        splitDividerEl.releasePointerCapture(upEvent.pointerId);
+      }
+      splitDividerEl.classList.remove('dragging');
+      panesEl.classList.remove('uv-split-resizing');
+      saveSplitRatio(state.splitRatio);
+      notifyPluginsResize();
+    };
+
+    splitDividerEl.addEventListener('pointermove', onMove);
+    splitDividerEl.addEventListener('pointerup', onUp);
+    splitDividerEl.addEventListener('pointercancel', onUp);
+  });
+}
+
+function openTabInSplit(tabId: string): void {
+  const target = state.tabs.find((item) => item.id === tabId && !item.closed);
+  if (!target) {
+    return;
+  }
+  const openTabs = state.tabs.filter((item) => !item.closed);
+  if (openTabs.length < 2) {
+    notify('Abre al menos dos documentos para usar la vista dividida.', 'info');
+    return;
+  }
+
+  if (isSplitActive()) {
+    if (tabId === state.splitLeftTabId || tabId === state.splitRightTabId) {
+      activateTab(tabId);
+      return;
+    }
+    state.splitRightTabId = tabId;
+    if (state.splitLeftTabId === tabId) {
+      const other = openTabs.find((item) => item.id !== tabId);
+      state.splitLeftTabId = other?.id ?? null;
+    }
+  } else {
+    const current = activeTab();
+    if (current && current.id !== tabId) {
+      state.splitLeftTabId = current.id;
+      state.splitRightTabId = tabId;
+    } else {
+      const other = openTabs.find((item) => item.id !== tabId);
+      if (!other) {
+        return;
+      }
+      state.splitLeftTabId = tabId;
+      state.splitRightTabId = other.id;
+    }
+  }
+
+  const leftTab = state.tabs.find((item) => item.id === state.splitLeftTabId && !item.closed);
+  const rightTab = state.tabs.find((item) => item.id === state.splitRightTabId && !item.closed);
+  if (leftTab?.mode === 'deferred') {
+    void loadTab(leftTab);
+  }
+  if (rightTab?.mode === 'deferred') {
+    void loadTab(rightTab);
+  }
+  activateTab(tabId);
+}
+
+function toggleSplitView(): void {
+  if (isSplitActive()) {
+    closeSplitView();
+    return;
+  }
+  const openTabs = state.tabs.filter((item) => !item.closed);
+  if (openTabs.length < 2) {
+    notify('Abre al menos dos documentos para usar la vista dividida.', 'info');
+    return;
+  }
+  const current = activeTab() ?? openTabs[0];
+  const currentIndex = openTabs.indexOf(current);
+  const companion = openTabs[currentIndex + 1] ?? openTabs[currentIndex - 1] ?? openTabs[0];
+  if (!companion || companion.id === current.id) {
+    return;
+  }
+  state.splitLeftTabId = current.id;
+  state.splitRightTabId = companion.id;
+  if (companion.mode === 'deferred') {
+    void loadTab(companion);
+  }
+  syncSplitLayout(true);
+  renderTabBar();
+}
+
+function swapSplitPanes(): void {
+  if (!isSplitActive()) {
+    return;
+  }
+  const prevLeft = state.splitLeftTabId;
+  state.splitLeftTabId = state.splitRightTabId;
+  state.splitRightTabId = prevLeft;
+  syncSplitLayout(true);
+  renderTabBar();
+}
+
+function closeSplitView(keepTabId?: string | null): void {
+  if (!isSplitActive()) {
+    return;
+  }
+  const targetId =
+    keepTabId && state.tabs.some((item) => !item.closed && item.id === keepTabId)
+      ? keepTabId
+      : state.activeTabId;
+  state.splitLeftTabId = null;
+  state.splitRightTabId = null;
+  if (targetId) {
+    activateTab(targetId);
+  } else {
+    syncSplitLayout(true);
+    renderTabBar();
+  }
+}
+
 function activateTab(tabId: string): void {
   const tab = state.tabs.find((item) => item.id === tabId && !item.closed);
   if (!tab) {
     return;
+  }
+  const prevActiveId = state.activeTabId;
+  if (isSplitActive() && tabId !== state.splitLeftTabId && tabId !== state.splitRightTabId) {
+    if (prevActiveId === state.splitLeftTabId) {
+      state.splitLeftTabId = tabId;
+    } else {
+      state.splitRightTabId = tabId;
+    }
   }
   state.activeTabId = tabId;
   writeLocalStorage(STORAGE_ACTIVE_TAB, tab.filePath);
@@ -2582,9 +2943,7 @@ function activateTab(tabId: string): void {
     }
     saveStateSoon();
   }
-  for (const item of state.tabs) {
-    item.pane.classList.toggle('active', item.id === tabId);
-  }
+  syncSplitLayout();
   renderTabBar();
   updateWorkspaceVisibility();
   updateStatusbar();
@@ -2804,6 +3163,10 @@ function renderTabBar(): void {
     }
 
     const active = tab.id === state.activeTabId;
+    const splitVisible =
+      !active &&
+      isSplitActive() &&
+      (tab.id === state.splitLeftTabId || tab.id === state.splitRightTabId);
     const dirtyMark = tab.dirty
       ? '<span class="uv-tab-dirty" title="Cambios sin guardar">•</span>'
       : '';
@@ -2828,7 +3191,7 @@ function renderTabBar(): void {
     const tooltip = group
       ? `${tab.filePath}\nGrupo: ${group.title.trim() || 'Sin nombre'}`
       : tab.filePath;
-    parts.push(`<div class="uv-tab${active ? ' active' : ''}${modeClass}${groupClass}" role="tab" aria-selected="${active}" aria-busy="${tab.mode === 'loading'}" tabindex="${active ? '0' : '-1'}" data-tab-id="${escapeAttr(tab.id)}"${groupAttrs}${hiddenAttr} title="${escapeAttr(tooltip)}">
+    parts.push(`<div class="uv-tab${active ? ' active' : ''}${splitVisible ? ' uv-tab-split-visible' : ''}${modeClass}${groupClass}" role="tab" aria-selected="${active}" aria-busy="${tab.mode === 'loading'}" tabindex="${active ? '0' : '-1'}" data-tab-id="${escapeAttr(tab.id)}"${groupAttrs}${hiddenAttr} title="${escapeAttr(tooltip)}">
         <span class="uv-tab-icon ${fileKindClass(tab.extension)}">${fileIconSvg(tab.extension)}</span>
         <span class="uv-tab-title">${escapeHtml(tab.fileName)}</span>
         ${dirtyMark}
@@ -2858,6 +3221,7 @@ function renderTabBar(): void {
 
   scrollActiveTabIntoView();
   updateTabsOverflow();
+  syncSplitLayout();
   refreshTabsMenuIfOpen();
 }
 
@@ -3236,7 +3600,7 @@ function clearAllPrefetchedBytes(): void {
 
 async function openFile(
   filePath: string,
-  options: { silent?: boolean; activate?: boolean } = {}
+  options: { silent?: boolean; activate?: boolean; split?: boolean } = {}
 ): Promise<void> {
   if (/\.uvplugin$/i.test(filePath)) {
     await installPackageFromPath(filePath);
@@ -3245,7 +3609,9 @@ async function openFile(
 
   const existing = state.tabs.find((tab) => !tab.closed && samePath(tab.filePath, filePath));
   if (existing) {
-    if (options.activate !== false) {
+    if (options.split) {
+      openTabInSplit(existing.id);
+    } else if (options.activate !== false) {
       activateTab(existing.id);
     }
     return;
@@ -3266,7 +3632,9 @@ async function openFile(
     const tab = createTabModel(filePath, meta);
     showLoadingPane(tab, 'Abriendo documento…', tab.fileName);
     renderTabBar();
-    if (options.activate !== false) {
+    if (options.split && state.tabs.filter((item) => !item.closed).length >= 2) {
+      openTabInSplit(tab.id);
+    } else if (options.activate !== false) {
       activateTab(tab.id);
     } else {
       updateWorkspaceVisibility();
@@ -3443,6 +3811,14 @@ function createHostContext(tab: Tab, plugin: InstalledPluginInfo): HostContext {
         defaultName,
         filters: filters ?? defaultSaveFilters(plugin)
       }),
+    pickFolder: async (title) =>
+      invoke<string | null>('open_folder_dialog', {
+        title: title ?? null
+      }),
+    openFile: async (path, options) => {
+      await openFile(path, { split: options?.split === true });
+    },
+    archive: createArchiveHostApi(() => tab.filePath),
     setDirty: (dirty) => setTabDirty(tab, dirty),
     setStatus: (items) => setTabStatus(tab, items),
     notify: (message, level) => notify(message, level ?? 'info'),
@@ -3454,6 +3830,30 @@ function createHostContext(tab: Tab, plugin: InstalledPluginInfo): HostContext {
       }),
     nativePdf: isLinuxHost() && hasTauri() ? nativePdfRenderer : undefined
   });
+}
+
+/** API nativa de archivos comprimidos en Rust (ver src-tauri/src/archive.rs). */
+function createArchiveHostApi(getDefaultArchivePath: () => string): ArchiveHostApi {
+  return {
+    list: (archivePath) =>
+      invoke<ArchiveListing>('archive_list', { path: archivePath ?? getDefaultArchivePath() }),
+    extractEntryTemp: (entryPath, archivePath) =>
+      invoke<string>('archive_extract_entry_temp', {
+        archivePath: archivePath ?? getDefaultArchivePath(),
+        entryPath
+      }),
+    extractEntryTo: (entryPath, destPath, archivePath) =>
+      invoke<string>('archive_extract_entry_to', {
+        archivePath: archivePath ?? getDefaultArchivePath(),
+        entryPath,
+        destPath
+      }),
+    extractAll: (destDir, archivePath) =>
+      invoke<ArchiveExtractResult>('archive_extract_all', {
+        archivePath: archivePath ?? getDefaultArchivePath(),
+        destDir
+      })
+  };
 }
 
 /** Poppler en el proceso nativo (ver src-tauri/src/pdf_native.rs). */
@@ -3734,12 +4134,28 @@ async function closeTab(tabId: string, options: { force?: boolean } = {}): Promi
       }
     }
 
+    const wasInSplit =
+      state.splitLeftTabId === tabId || state.splitRightTabId === tabId;
+    const otherSplitId =
+      state.splitLeftTabId === tabId
+        ? state.splitRightTabId
+        : state.splitRightTabId === tabId
+          ? state.splitLeftTabId
+          : null;
+    if (wasInSplit) {
+      state.splitLeftTabId = null;
+      state.splitRightTabId = null;
+    }
+
     if (state.activeTabId === tabId) {
       state.activeTabId = null;
-      const next = state.tabs[Math.min(index, state.tabs.length - 1)];
+      const next =
+        (otherSplitId ? state.tabs.find((item) => item.id === otherSplitId && !item.closed) : null) ??
+        state.tabs[Math.min(index, state.tabs.length - 1)];
       if (next) {
         activateTab(next.id);
       } else {
+        syncSplitLayout(wasInSplit);
         updateWorkspaceVisibility();
         renderTabBar();
         updateStatusbar();
@@ -3747,6 +4163,7 @@ async function closeTab(tabId: string, options: { force?: boolean } = {}): Promi
         updateTitle();
       }
     } else {
+      syncSplitLayout(wasInSplit);
       renderTabBar();
       updateWorkspaceVisibility();
     }
@@ -4347,6 +4764,12 @@ function installKeyboardShortcuts(): void {
     }
 
     if (document.querySelector('.uv-modal-backdrop')) {
+      return;
+    }
+
+    if (!event.shiftKey && (event.code === 'Backslash' || key === '\\')) {
+      event.preventDefault();
+      toggleSplitView();
       return;
     }
 

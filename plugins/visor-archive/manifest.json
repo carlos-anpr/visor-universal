@@ -1,0 +1,30 @@
+{
+  "apiVersion": "1.0",
+  "id": "visor.archive",
+  "name": "Visor de Comprimidos",
+  "version": "1.0.0",
+  "description": "Explora archivos ZIP, TAR, TAR.GZ y GZ al instante y abre su contenido sin descomprimir en disco.",
+  "author": "Visor Universal",
+  "extensions": [
+    "zip",
+    "tar",
+    "tgz",
+    "gz"
+  ],
+  "mimeTypes": [
+    "application/zip",
+    "application/x-tar",
+    "application/gzip",
+    "application/x-compressed-tar"
+  ],
+  "entry": "viewer.js",
+  "styles": [
+    "viewer.css"
+  ],
+  "capabilities": [
+    "read",
+    "search",
+    "export"
+  ],
+  "backend": null
+}

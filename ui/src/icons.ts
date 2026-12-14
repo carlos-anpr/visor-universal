@@ -93,6 +93,7 @@ const KIND_BY_EXTENSION: Record<string, FileKind> = {
   rar: 'archive',
   '7z': 'archive',
   tar: 'archive',
+  tgz: 'archive',
   gz: 'archive',
   bz2: 'archive',
   xz: 'archive',
@@ -234,6 +235,14 @@ export const icons = {
       '<path d="M6.5 18h6"/>' +
       '<rect x="14.5" y="9.5" width="6.5" height="10.5" rx="1.4" fill="var(--uv-surface, none)"/>' +
       '<circle cx="17.75" cy="17.5" r=".6" fill="currentColor" stroke="none"/>'
+  ),
+  split: svg(
+    '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/>' +
+      '<path d="M12 4.5v15"/>'
+  ),
+  swap: svg(
+    '<path d="M7 8h11l-3-3"/>' +
+      '<path d="M17 16H6l3 3"/>'
   ),
   fileUnknown: svg(
     '<path d="M7 3.5h6.5l4 4V19a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5z"/>' +

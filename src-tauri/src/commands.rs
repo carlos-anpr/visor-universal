@@ -169,6 +169,41 @@ pub async fn open_plugin_folder_dialog(window: WebviewWindow) -> CmdResult<Optio
     .await
 }
 
+#[tauri::command]
+pub async fn open_folder_dialog(app: AppHandle, title: Option<String>) -> CmdResult<Option<String>> {
+    blocking(move || {
+        app.dialog()
+            .file()
+            .set_title(title.as_deref().unwrap_or("Seleccionar carpeta"))
+            .blocking_pick_folder()
+            .map(path_to_string)
+            .transpose()
+    })
+    .await
+}
+
+// ---------------- Archivos comprimidos ----------------
+
+#[tauri::command]
+pub async fn archive_list(path: String) -> CmdResult<crate::archive::ArchiveListing> {
+    blocking(move || crate::archive::list_archive(Path::new(&path))).await
+}
+
+#[tauri::command]
+pub async fn archive_extract_entry_temp(archive_path: String, entry_path: String) -> CmdResult<String> {
+    blocking(move || crate::archive::extract_entry_temp(Path::new(&archive_path), &entry_path)).await
+}
+
+#[tauri::command]
+pub async fn archive_extract_entry_to(archive_path: String, entry_path: String, dest_path: String) -> CmdResult<String> {
+    blocking(move || crate::archive::extract_entry_to(Path::new(&archive_path), &entry_path, Path::new(&dest_path))).await
+}
+
+#[tauri::command]
+pub async fn archive_extract_all(archive_path: String, dest_dir: String) -> CmdResult<crate::archive::ArchiveExtractResult> {
+    blocking(move || crate::archive::extract_all(Path::new(&archive_path), Path::new(&dest_dir))).await
+}
+
 // ---------------- Archivos ----------------
 
 #[tauri::command]

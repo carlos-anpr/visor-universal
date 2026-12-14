@@ -102,6 +102,39 @@ export interface NativePdfRenderer {
   close(id: number): void;
 }
 
+export interface ArchiveEntry {
+  path: string;
+  name: string;
+  isDir: boolean;
+  size: number;
+  compressedSize: number;
+  modifiedMs: number;
+  encrypted: boolean;
+}
+
+export interface ArchiveListing {
+  format: 'zip' | 'tar' | 'tar.gz' | 'gz';
+  totalEntries: number;
+  totalFiles: number;
+  totalDirs: number;
+  totalSize: number;
+  totalCompressedSize: number;
+  entries: ArchiveEntry[];
+}
+
+export interface ArchiveExtractResult {
+  extractedFiles: number;
+  totalBytes: number;
+  destDir: string;
+}
+
+export interface ArchiveHostApi {
+  list(archivePath?: string): Promise<ArchiveListing>;
+  extractEntryTemp(entryPath: string, archivePath?: string): Promise<string>;
+  extractEntryTo(entryPath: string, destPath: string, archivePath?: string): Promise<string>;
+  extractAll(destDir: string, archivePath?: string): Promise<ArchiveExtractResult>;
+}
+
 export interface PluginHostContext {
   readonly apiVersion: '1.0';
   readonly pluginId: string;
@@ -125,6 +158,12 @@ export interface PluginHostContext {
   pickFile(filters?: FileFilter[]): Promise<string | null>;
   /** Abre el diálogo «Guardar como…». */
   pickSavePath(defaultName?: string, filters?: FileFilter[]): Promise<string | null>;
+  /** Abre el diálogo nativo para seleccionar una carpeta. */
+  pickFolder?(title?: string): Promise<string | null>;
+  /** Abre un archivo en el shell (en una pestaña nueva o en vista dividida). */
+  openFile?(path: string, options?: { split?: boolean }): Promise<void>;
+  /** API nativa Rust para inspeccionar y extraer archivos comprimidos. */
+  readonly archive?: ArchiveHostApi;
 
   /** Notifica al shell si el documento tiene cambios sin guardar. */
   setDirty(dirty: boolean): void;
