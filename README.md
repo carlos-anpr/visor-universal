@@ -61,7 +61,7 @@ Porque abrir un documento no debería costarte media docena de programas, una su
 | Plugins | **`.uvplugin` en caliente** | Extensiones con reinicio |
 | Formatos | **9 plugins, +48 extensiones** | Variable |
 
-<sub>Tamaño del binario release (puede variar ligeramente entre compilaciones); los siete plugins oficiales añaden ~6,7 MB. Tiempos medidos en Windows 11 sobre el binario release: dependen del plugin y del tamaño del documento.</sub>
+<sub>Tamaño del binario release (puede variar ligeramente entre compilaciones); los nueve plugins oficiales añaden ~6,7 MB. Tiempos medidos en Windows 11 sobre el binario release: dependen del plugin y del tamaño del documento.</sub>
 
 ## Linux
 
@@ -144,14 +144,14 @@ Los paquetes oficiales están en `dist-plugins/` del repositorio. Arrastra cualq
 
 ```text
 dist-plugins/
-├── visor-pdf-1.0.5.uvplugin
-├── visor-docx-1.3.1.uvplugin
-├── visor-xlsx-1.3.0.uvplugin
-├── visor-md-1.1.0.uvplugin
-├── visor-code-1.2.1.uvplugin
-├── visor-pptx-1.1.0.uvplugin
-├── visor-img-1.0.1.uvplugin
-├── visor-epub-1.1.0.uvplugin
+├── visor-pdf-1.0.9.uvplugin
+├── visor-docx-1.3.2.uvplugin
+├── visor-xlsx-1.3.2.uvplugin
+├── visor-md-1.1.1.uvplugin
+├── visor-code-1.2.4.uvplugin
+├── visor-pptx-1.1.1.uvplugin
+├── visor-img-1.0.3.uvplugin
+├── visor-epub-1.1.1.uvplugin
 └── visor-share-1.0.0.uvplugin
 ```
 
@@ -172,18 +172,18 @@ Nueve plugins oficiales (ocho visores de formatos + la extensión opcional de co
 
 | Plugin | Versión | Formatos / Tipo | Lo mejor |
 |:--|:---:|:--|:--|
-| **Visor PDF** | `1.0.5` | `.pdf` | Leer, buscar, anotar, firmar y reorganizar páginas |
-| **Visor Word** | `1.3.1` | `.docx`, `.doc`, `.rtf` | Render fiel, búsqueda, formato y tablas |
-| **Visor Excel y CSV** | `1.3.0` | `.xlsx`, `.xlsm`, `.xls`, `.ods`, `.csv`, `.tsv` | Fórmulas, dinámicas, gráficos y dashboard |
-| **Visor Markdown** | `1.1.0` | `.md`, `.markdown`, `.mdown`, `.mkd` | Vista previa con KaTeX, Mermaid y Chart.js |
-| **Visor Código, Datos y Web** | `1.2.1` | JSON, XML, YAML, TOML, HTML, SVG, TXT y +20 lenguajes | CodeMirror, lista de coincidencias con vista previa, árbol y web |
-| **Visor PowerPoint** | `1.1.0` | `.pptx`, `.ppsx`, `.potx` | Presentación automática y edición WYSIWYG |
-| **Visor Imágenes** | `1.0.1` | `.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`, `.bmp`, `.ico`, `.avif` | Navegación por carpeta y portapapeles dual |
-| **Lector de eBooks** | `1.1.0` | `.epub`, `.fb2`, `.cbz` | Índice TOC, modo continuo tipo PDF, Sepia, marcadores y búsqueda |
+| **Visor PDF** | `1.0.9` | `.pdf` | Leer, buscar, anotar, firmar y reorganizar páginas |
+| **Visor Word** | `1.3.2` | `.docx`, `.doc`, `.rtf` | Render fiel, búsqueda, formato y tablas |
+| **Visor Excel y CSV** | `1.3.2` | `.xlsx`, `.xlsm`, `.xls`, `.ods`, `.csv`, `.tsv` | Fórmulas, dinámicas, gráficos y dashboard |
+| **Visor Markdown** | `1.1.1` | `.md`, `.markdown`, `.mdown`, `.mkd` | Vista previa con KaTeX, Mermaid y Chart.js |
+| **Visor Código, Datos y Web** | `1.2.4` | JSON, XML, YAML, TOML, HTML, SVG, TXT y +20 lenguajes | CodeMirror, lista de coincidencias con vista previa, árbol y web |
+| **Visor PowerPoint** | `1.1.1` | `.pptx`, `.ppsx`, `.potx` | Presentación automática y edición WYSIWYG |
+| **Visor Imágenes** | `1.0.3` | `.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`, `.bmp`, `.ico`, `.avif` | Navegación por carpeta y portapapeles dual |
+| **Lector de eBooks** | `1.1.1` | `.epub`, `.fb2`, `.cbz` | Índice TOC, modo continuo tipo PDF, Sepia, marcadores y búsqueda |
 | **Compartir con dispositivos** | `1.0.0` | Extensión del shell (LAN + QR) | Emparejamiento QR sin apps, envío PC ↔ Móvil y texto rápido |
 
 <details>
-<summary><strong>📄 Visor PDF 1.0.5 — leer y editar sin Acrobat</strong></summary>
+<summary><strong>📄 Visor PDF 1.0.9 — leer y editar sin Acrobat</strong></summary>
 
 - **Navegación completa**: miniaturas, índice de marcadores, primera/anterior/siguiente/última página, campo de página editable y `Ctrl+G` para saltar.
 - **Cuatro modos de vista**: una página, dos páginas, dos páginas al revés y portada separada. Zoom de 50 a 300 %, ajustar al ancho o a la página, `Ctrl + rueda` y rotación acumulativa.
@@ -195,7 +195,7 @@ Nueve plugins oficiales (ocho visores de formatos + la extensión opcional de co
 </details>
 
 <details>
-<summary><strong>📝 Visor Word 1.3.1 — DOCX fiel, sin Office</strong></summary>
+<summary><strong>📝 Visor Word 1.3.2 — DOCX fiel, sin Office</strong></summary>
 
 - **Render fiel** con docx-preview: estilos, tablas, listas, imágenes y encabezados.
 - **Búsqueda y reemplazo**, edición de formato y tablas, y **exportación a HTML**.
@@ -204,7 +204,7 @@ Nueve plugins oficiales (ocho visores de formatos + la extensión opcional de co
 </details>
 
 <details>
-<summary><strong>📊 Visor Excel y CSV 1.3.0 — dinámicas, gráficos y dashboard</strong></summary>
+<summary><strong>📊 Visor Excel y CSV 1.3.2 — dinámicas, gráficos y dashboard</strong></summary>
 
 - **Cuadrícula virtualizada** con cabeceras fijas, paneles inmovilizados, zoom y temas claro/oscuro. Hasta **50 000 filas a 60 FPS**.
 - **Fórmulas en inglés y español** con recálculo, referencias entre hojas y detección de ciclos. Filtros, ordenación, autosuma, bordes, formatos numéricos y combinación de celdas.
@@ -217,7 +217,7 @@ Nueve plugins oficiales (ocho visores de formatos + la extensión opcional de co
 </details>
 
 <details>
-<summary><strong>📝 Visor Markdown 1.1.0 — escribir y ver el resultado</strong></summary>
+<summary><strong>📝 Visor Markdown 1.1.1 — escribir y ver el resultado</strong></summary>
 
 - **Editor + vista previa en vivo**, modo dividido, índice lateral, barra de formato y búsqueda/reemplazo.
 - **GFM completo**: tablas, listas de tareas, alertas de GitHub, notas al pie y bloques de código con resaltado.
@@ -227,7 +227,7 @@ Nueve plugins oficiales (ocho visores de formatos + la extensión opcional de co
 </details>
 
 <details>
-<summary><strong>🧑‍💻 Visor Código, Datos y Web 1.2.1 — para todo lo demás</strong></summary>
+<summary><strong>🧑‍💻 Visor Código, Datos y Web 1.2.4 — para todo lo demás</strong></summary>
 
 - **CodeMirror 6**: resaltado por lenguaje, números de línea, plegado, emparejado de corchetes, ajuste de línea, buscar/reemplazar con regex, zoom e impresión.
 - **Lista de resultados con vista previa** (estilo Notepad++ / VS Code): en búsquedas sobre ficheros largos muestra el número de línea y el fragmento resaltado de cada coincidencia con salto directo al hacer clic, en una barra fija sin parpadeos.
@@ -239,7 +239,7 @@ Nueve plugins oficiales (ocho visores de formatos + la extensión opcional de co
 </details>
 
 <details>
-<summary><strong>📽️ Visor PowerPoint 1.1.0 — presentar y editar</strong></summary>
+<summary><strong>📽️ Visor PowerPoint 1.1.1 — presentar y editar</strong></summary>
 
 - **Render fiel al tema**: fondos, degradados, formas, listas, tablas, imágenes, grupos, notas del orador, miniaturas y clasificador.
 - **Modo Presentación**: pantalla completa con `F5` o `Shift+F5` (desde la actual), avance manual o **automático** (3–20 s, bucle, transiciones), salto por número, pantalla negra (`B`) o blanca (`W`) y salida con `Esc`.
@@ -250,7 +250,7 @@ Nueve plugins oficiales (ocho visores de formatos + la extensión opcional de co
 </details>
 
 <details>
-<summary><strong>🖼️ Visor Imágenes 1.0.1 — ver, editar y copiar</strong></summary>
+<summary><strong>🖼️ Visor Imágenes 1.0.3 — ver, editar y copiar</strong></summary>
 
 - **Visor rápido**: ajuste inicial, tamaño real, zoom al puntero, desplazamiento, fondos de transparencia y reproducción de WebP/GIF animados.
 - **Navegación por la carpeta**: `←`/`→` recorren las imágenes en orden natural (`foto2` antes que `foto10`), con contador y tira de miniaturas.
@@ -260,7 +260,7 @@ Nueve plugins oficiales (ocho visores de formatos + la extensión opcional de co
 </details>
 
 <details>
-<summary><strong>📚 Lector de eBooks 1.1.0 — EPUB, FB2 y cómics CBZ con máxima comodidad</strong></summary>
+<summary><strong>📚 Lector de eBooks 1.1.1 — EPUB, FB2 y cómics CBZ con máxima comodidad</strong></summary>
 
 - **Formatos completos**: EPUB 2 y 3 (portada, `nav.xhtml`/`toc.ncx`, imágenes embebidas), FictionBook 2 (`.fb2` UTF-8 y Windows-1251 con notas al pie) y cómics `.cbz` con orden natural y carga diferida de imágenes.
 - **Dos modos de lectura**: **Capítulos / Páginas** y **Modo Continuo** (scroll fluido tipo PDF que pasa de capítulo automáticamente y sincroniza el índice, progreso y posición).
