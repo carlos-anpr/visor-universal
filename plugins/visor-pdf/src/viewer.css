@@ -148,7 +148,7 @@
   background: #fff; color: #141414; box-shadow: var(--uvpdf-paper-shadow); scroll-margin: 12px;
 }
 .uvpdf-page > :is(.uvpdf-canvas,.uvpdf-text-layer,.uvpdf-hits,.uvpdf-marks) { position: absolute; inset: 0; }
-.uvpdf-canvas, .uvpdf-vectors { width: 100%; height: 100%; display: block; }
+.uvpdf-canvas, .uvpdf-vectors { width: 100%; height: 100%; display: block; pointer-events: none; user-select: none; }
 .uvpdf-text-layer { overflow: clip; transform-origin: 0 0; text-align: initial; line-height: 1; text-size-adjust: none; }
 .uvpdf-text-layer :is(span,br) {
   color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0 0;

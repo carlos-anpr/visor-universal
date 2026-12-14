@@ -44,7 +44,8 @@ const option = (label: string, value: string) => new Option(label, value);
 const svg = <K extends keyof SVGElementTagNameMap>(tag: K) => document.createElementNS('http://www.w3.org/2000/svg', tag);
 type Hit = { page: number; start: number; end: number };
 type View = { entry: EditPage; node: HTMLElement; scale: number; task?: RenderTask; token?: symbol;
-  viewport?: PageViewport; textLayer?: pdfjs.TextLayer; spans?: HTMLElement[]; thumb?: HTMLButtonElement };
+  viewport?: PageViewport; textLayer?: pdfjs.TextLayer; spans?: HTMLElement[]; thumb?: HTMLButtonElement;
+  imageUrl?: string };
 type History = { pages: EditPage[]; current: number };
 
 export async function createPlugin(container: HTMLElement, host: PluginHostContext): Promise<PluginInstance> {
@@ -77,7 +78,10 @@ export async function createPlugin(container: HTMLElement, host: PluginHostConte
   let selection: { page: number; mark: number } | undefined;
   let views: View[] = [];
   let frame = 0;
+  let syncFrame = 0;
   let pendingScroll: number | undefined;
+  let needsScrollRestore = false;
+  let lastSize = { width: 0, height: 0 };
   let editorCommit: (() => void) | undefined;
 
   const root = el('section', 'root');
@@ -185,8 +189,15 @@ export async function createPlugin(container: HTMLElement, host: PluginHostConte
   const go = (index: number) => {
     if (!pages.length || !Number.isFinite(index)) return;
     current = Math.max(0, Math.min(pages.length - 1, index));
+    if (scroll.clientWidth === 0 || scroll.clientHeight === 0) {
+      needsScrollRestore = true;
+      status();
+      return;
+    }
+    needsScrollRestore = false;
     pendingScroll = current;
     scrollInside(views[current]?.node, 'start');
+    syncVisible();
     status();
   };
   pageInput.addEventListener('keydown', event => {
@@ -473,14 +484,33 @@ export async function createPlugin(container: HTMLElement, host: PluginHostConte
     } catch { report('No se pudo anexar el PDF.'); }
   }
 
-  const observer = new IntersectionObserver(records => {
-    for (const { target, isIntersecting } of records) {
-      const view = views.find(item => item.node === target);
-      if (!view) continue;
-      if (isIntersecting) void render(view);
-      else release(view);
+  const RENDER_MARGIN = 650;
+  function syncVisible() {
+    if (destroyed || !views.length) return;
+    if (scroll.clientWidth === 0 || scroll.clientHeight === 0) return;
+    const bounds = scroll.getBoundingClientRect();
+    if (bounds.width === 0 || bounds.height === 0) return;
+    const top = bounds.top - RENDER_MARGIN;
+    const bottom = bounds.bottom + RENDER_MARGIN;
+    const left = bounds.left - RENDER_MARGIN;
+    const right = bounds.right + RENDER_MARGIN;
+    for (const view of views) {
+      const rect = view.node.getBoundingClientRect();
+      const visible = rect.bottom >= top && rect.top <= bottom && rect.right >= left && rect.left <= right;
+      if (visible) {
+        if (!view.token) void render(view);
+      } else if (view.token) {
+        release(view);
+      }
     }
-  }, { root: scroll, rootMargin: '650px' });
+  }
+  function scheduleSync() {
+    if (syncFrame || destroyed) return;
+    syncFrame = requestAnimationFrame(() => {
+      syncFrame = 0;
+      syncVisible();
+    });
+  }
   let thumbObserver: IntersectionObserver | undefined;
   const thumbnailTasks = new Set<RenderTask>();
   let sideVersion = 0;
@@ -494,6 +524,14 @@ export async function createPlugin(container: HTMLElement, host: PluginHostConte
     view.textLayer = undefined;
     view.viewport = undefined;
     view.spans = undefined;
+    if (view.imageUrl) {
+      URL.revokeObjectURL(view.imageUrl);
+      view.imageUrl = undefined;
+    }
+    for (const canvas of view.node.querySelectorAll('canvas')) {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
     if (view.node.contains(document.activeElement) && editorCommit) editorCommit();
     view.node.replaceChildren();
   }
@@ -521,7 +559,6 @@ export async function createPlugin(container: HTMLElement, host: PluginHostConte
   function layout(keepPage = true) {
     if (destroyed || !pages.length) return;
     editorCommit?.();
-    observer.disconnect();
     views.forEach(release);
     views = pages.map((entry, index) => {
       const node = el('article', 'page');
@@ -542,22 +579,43 @@ export async function createPlugin(container: HTMLElement, host: PluginHostConte
       index += count;
     }
     spread.replaceChildren(...rows);
-    views.forEach(view => observer.observe(view.node));
+    if (scroll.clientWidth > 0 && scroll.clientHeight > 0) {
+      lastSize = { width: scroll.clientWidth, height: scroll.clientHeight };
+    }
     if (keepPage) go(current);
+    syncVisible();
+    scheduleSync();
     refreshSidebar();
     status();
     if (query.value && !find.hidden) queueSearch(false);
   }
 
   const resize = new ResizeObserver(() => {
-    if (typeof zoom !== 'number' && pages.length) layout();
+    const width = scroll.clientWidth;
+    const height = scroll.clientHeight;
+    if (!width || !height || !pages.length) return;
+    const changed = width !== lastSize.width || height !== lastSize.height;
+    lastSize = { width, height };
+    if (typeof zoom !== 'number' && changed) {
+      layout();
+    } else {
+      if (needsScrollRestore) {
+        needsScrollRestore = false;
+        go(current);
+      }
+      syncVisible();
+      scheduleSync();
+    }
   });
   resize.observe(scroll);
+  const onWindowResize = () => scheduleSync();
+  window.addEventListener('resize', onWindowResize);
 
   scroll.addEventListener('scroll', () => {
     if (frame) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
+      syncVisible();
       if (pendingScroll !== undefined) { pendingScroll = undefined; return; }
       const bounds = scroll.getBoundingClientRect();
       let largest = 0;
@@ -599,7 +657,10 @@ export async function createPlugin(container: HTMLElement, host: PluginHostConte
       if (page) {
         const base = page.getViewport({ scale: 1 });
         dimensions.set(view.entry.id, { width: base.width, height: base.height });
+        const prevW = view.node.style.width;
+        const prevH = view.node.style.height;
         frameSize(view);
+        if (prevW !== view.node.style.width || prevH !== view.node.style.height) scheduleSync();
         if (views[current] === view) status();
       }
       const viewport = page ? page.getViewport({ scale: view.scale,
@@ -619,14 +680,35 @@ export async function createPlugin(container: HTMLElement, host: PluginHostConte
         const ctx = canvas.getContext('2d', { alpha: false })!;
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
-        view.node.prepend(canvas);
         const painted = await paintNative(documents[view.entry.source], view.entry.index, view.entry.rotation, canvas);
-        if (view.token !== token) return;
-        if (!painted) {
+        if (view.token !== token) { canvas.width = 0; canvas.height = 0; return; }
+        if (painted) {
+          // En WebKitGTK varios <canvas> grandes simultáneos (vista dividida + 2 páginas)
+          // pueden quedarse en blanco por el compositor/límite de Canvas2D; pasar a <img>
+          // libera el lienzo al instante y evita páginas en blanco.
+          const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
+          if (view.token !== token) { canvas.width = 0; canvas.height = 0; return; }
+          if (blob) {
+            canvas.width = 0;
+            canvas.height = 0;
+            const url = URL.createObjectURL(blob);
+            const image = el('img', 'canvas');
+            image.alt = '';
+            image.draggable = false;
+            image.src = url;
+            await image.decode().catch(() => undefined);
+            if (view.token !== token) { URL.revokeObjectURL(url); return; }
+            view.imageUrl = url;
+            view.node.prepend(image);
+          } else {
+            view.node.prepend(canvas);
+          }
+        } else {
+          view.node.prepend(canvas);
           const task = view.task = page.render({ canvasContext: ctx, viewport,
             transform: [canvas.width / viewport.width, 0, 0, canvas.height / viewport.height, 0, 0] });
           await task.promise;
-          if (view.token !== token) return;
+          if (view.token !== token) { canvas.width = 0; canvas.height = 0; return; }
           view.task = undefined;
         }
       }
@@ -661,6 +743,7 @@ export async function createPlugin(container: HTMLElement, host: PluginHostConte
       scroll.scrollLeft += next.left + (anchor.x - previous.left) * next.width / previous.width - anchor.x;
       scroll.scrollTop += next.top + (anchor.y - previous.top) * next.height / previous.height - anchor.y;
     }
+    syncVisible();
   }
   function stepZoom(factor: number) { setZoom((views[current]?.scale ?? 1) * factor); }
   scroll.addEventListener('wheel', event => {
@@ -1276,7 +1359,8 @@ export async function createPlugin(container: HTMLElement, host: PluginHostConte
     sideVersion++;
     clearTimeout(searchTimer);
     cancelAnimationFrame(frame);
-    observer.disconnect();
+    cancelAnimationFrame(syncFrame);
+    window.removeEventListener('resize', onWindowResize);
     thumbObserver?.disconnect();
     resize.disconnect();
     clearPrint?.();
