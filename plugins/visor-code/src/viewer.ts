@@ -5,7 +5,7 @@ import { basename, type Host, type Theme } from './contract.ts';
 import { convertText, validateText } from './load-data.ts';
 import type { DataResult } from './data-types.ts';
 import { remember, restore, type Mode } from './doc-state.ts';
-import { button, clipboard, element, field, icon, select } from './dom.ts';
+import { button, clipboard, element, field, icon, select, zoomField } from './dom.ts';
 import { editor, reveal } from './editor.ts';
 import { formatSource } from './format-source.ts';
 import { detectLanguage, formatable, languages, type LanguageId } from './languages.ts';
@@ -87,7 +87,9 @@ export async function createPlugin(container: HTMLElement, host: Host) {
   divider.setAttribute('aria-valuenow', '50');
   divider.tabIndex = 0;
   const tree = treeView(copy);
-  const preview = webPreview(host.assetBaseUrl);
+  const preview = webPreview(host.assetBaseUrl, () => {
+    if (svgPreviewOnly()) syncZoomDisplay();
+  });
   const edit = editor(codePane, opened.text, initialSyntax, theme, state.wrap, onEditorUpdate);
   const { view } = edit;
   clean = view.state.doc;
@@ -136,10 +138,16 @@ export async function createPlugin(container: HTMLElement, host: Host) {
 
   const sizing = group('Zoom');
   tool(sizing, 'Reducir zoom', 'minus', () => zoom(-10));
-  const zoomButton = tool(sizing, 'Restablecer zoom', undefined, () => zoom(0), state.zoom + ' %');
-  zoomButton.classList.add('uvcode-zoom');
+  const zoomInput = zoomField('Zoom', state.zoom, percent => setZoomPercent(percent), activeZoom);
+  sizing.append(zoomInput);
   tool(sizing, 'Ampliar zoom', 'plus', () => zoom(10));
 
+  function svgPreviewOnly() { return language === 'svg' && state.viewMode === 'preview'; }
+  function activeZoom() { return svgPreviewOnly() ? preview.getZoom() : state.zoom; }
+  function syncZoomDisplay() {
+    zoomInput.value = activeZoom() + ' %';
+    status();
+  }
   function content() { return view.state.doc.toString(); }
   function dirty() { return !view.state.doc.eq(clean) || !equalFormat(currentFormat, savedFormat); }
   function status() {
@@ -151,7 +159,7 @@ export async function createPlugin(container: HTMLElement, host: Host) {
       left: 'Lín ' + numeric.format(line.number) + ', Col ' + numeric.format(caret - line.from + 1) +
         ' · ' + numeric.format(data.lines) + ' líneas · ' + numeric.format(words) + ' palabras',
       center: languages[language].label + mark,
-      right: encodingLabel(currentFormat) + ' · ' + currentFormat.eol + ' · ' + state.zoom + '%',
+      right: encodingLabel(currentFormat) + ' · ' + currentFormat.eol + ' · ' + activeZoom() + '%',
     });
   }
   async function validateNow() {
@@ -223,19 +231,36 @@ export async function createPlugin(container: HTMLElement, host: Host) {
     }
     if (codePane.hidden && !search.pane.hidden) search.hide(false);
     preview.update(preview.pane.hidden ? '' : content(), language === 'svg', theme, !preview.pane.hidden);
+    syncZoomDisplay();
     if (!codePane.hidden) {
       view.requestMeasure();
       if (focus) view.focus();
     }
     remember(path, state);
   }
+  function setZoomPercent(percent: number) {
+    if (svgPreviewOnly()) {
+      preview.setZoomPercent(percent);
+      syncZoomDisplay();
+      return;
+    }
+    const next = Math.max(50, Math.min(200, Math.round(percent)));
+    if (next !== state.zoom) {
+      state.zoom = next;
+      root.style.setProperty('--uvcode-zoom', String(state.zoom / 100));
+      remember(path, state);
+      view.requestMeasure();
+    }
+    syncZoomDisplay();
+  }
   function zoom(delta: number) {
-    state.zoom = delta === 0 ? 100 : Math.max(50, Math.min(200, state.zoom + delta));
-    root.style.setProperty('--uvcode-zoom', String(state.zoom / 100));
-    zoomButton.textContent = state.zoom + ' %';
-    remember(path, state);
-    view.requestMeasure();
-    status();
+    if (svgPreviewOnly()) {
+      if (delta === 0) preview.resetZoom();
+      else preview.stepZoom(delta > 0 ? .25 : -.25);
+      syncZoomDisplay();
+      return;
+    }
+    setZoomPercent(delta === 0 ? 100 : state.zoom + delta);
   }
   function switchLanguage(id: LanguageId) {
     if (id === language) return;

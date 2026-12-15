@@ -6,6 +6,7 @@ import { formatXml } from '../src/xml-data.ts';
 import { formatSource } from '../src/format-source.ts';
 import { findMatches } from '../src/search-engine.ts';
 import { secureDocument } from '../src/web-document.ts';
+import { parseZoomPercent } from '../src/dom.ts';
 import { remember, restore } from '../src/doc-state.ts';
 
 test('codificaciones UTF-8 y UTF-16, BOM, CP1252 y finales de línea', () => {
@@ -92,6 +93,23 @@ test('HTML inerte limpia recursos de red y SVG mantiene formas locales', () => {
   const active = secureDocument(input, true);
   assert.match(active, /<script>1\+1<\/script>/);
   assert.doesNotMatch(active, /src="\/[rs]"|allow-same-origin|unsafe-eval/);
+
+  const scaled = secureDocument('<svg width="1200" height="700" viewBox="0 0 1200 700"><rect width="1200" height="700"/></svg>', false, true, 0.5);
+  assert.doesNotMatch(scaled, /\bzoom:/);
+  assert.match(scaled, /width:600px!important;height:350px!important/);
+
+  const noViewBox = secureDocument('<svg width="240" height="120"><rect width="240" height="120"/></svg>', false, true, 0.5);
+  assert.match(noViewBox, /viewBox="0 0 240 120"/);
+  assert.match(noViewBox, /width:120px!important;height:60px!important/);
+
+  const percentSvg = secureDocument('<svg width="100%" height="100%" viewBox="0 0 800 400"><circle r="50"/></svg>', false, true, 0.25);
+  assert.match(percentSvg, /width:200px!important;height:100px!important/);
+
+  assert.equal(parseZoomPercent('110%'), 110);
+  assert.equal(parseZoomPercent('110'), 110);
+  assert.equal(parseZoomPercent(' 75 % '), 75);
+  assert.equal(parseZoomPercent('0'), undefined);
+  assert.equal(parseZoomPercent('abc'), undefined);
 });
 
 test('LRU de 200 rutas y restauración según los modos compatibles', () => {

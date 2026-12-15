@@ -148,7 +148,7 @@ dist-plugins/
 ├── visor-docx-1.3.2.uvplugin
 ├── visor-xlsx-1.3.2.uvplugin
 ├── visor-md-1.1.1.uvplugin
-├── visor-code-1.2.4.uvplugin
+├── visor-code-1.2.6.uvplugin
 ├── visor-pptx-1.1.1.uvplugin
 ├── visor-img-1.0.3.uvplugin
 ├── visor-epub-1.1.1.uvplugin
@@ -177,7 +177,7 @@ Diez plugins oficiales (nueve visores de formatos + la extensión opcional de co
 | **Visor Word** | `1.3.2` | `.docx`, `.doc`, `.rtf` | Render fiel, búsqueda, formato y tablas |
 | **Visor Excel y CSV** | `1.3.2` | `.xlsx`, `.xlsm`, `.xls`, `.ods`, `.csv`, `.tsv` | Fórmulas, dinámicas, gráficos y dashboard |
 | **Visor Markdown** | `1.1.1` | `.md`, `.markdown`, `.mdown`, `.mkd` | Vista previa con KaTeX, Mermaid y Chart.js |
-| **Visor Código, Datos y Web** | `1.2.4` | JSON, XML, YAML, TOML, HTML, SVG, TXT y +20 lenguajes | CodeMirror, lista de coincidencias con vista previa, árbol y web |
+| **Visor Código, Datos y Web** | `1.2.6` | JSON, XML, YAML, TOML, HTML, SVG, TXT y +20 lenguajes | CodeMirror, lista de coincidencias con vista previa, árbol y web |
 | **Visor PowerPoint** | `1.1.1` | `.pptx`, `.ppsx`, `.potx` | Presentación automática y edición WYSIWYG |
 | **Visor Imágenes** | `1.0.3` | `.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`, `.bmp`, `.ico`, `.avif` | Navegación por carpeta y portapapeles dual |
 | **Lector de eBooks** | `1.1.1` | `.epub`, `.fb2`, `.cbz` | Índice TOC, modo continuo tipo PDF, Sepia, marcadores y búsqueda |
@@ -229,7 +229,7 @@ Diez plugins oficiales (nueve visores de formatos + la extensión opcional de co
 </details>
 
 <details>
-<summary><strong>🧑‍💻 Visor Código, Datos y Web 1.2.4 — para todo lo demás</strong></summary>
+<summary><strong>🧑‍💻 Visor Código, Datos y Web 1.2.6 — para todo lo demás</strong></summary>
 
 - **CodeMirror 6**: resaltado por lenguaje, números de línea, plegado, emparejado de corchetes, ajuste de línea, buscar/reemplazar con regex, zoom e impresión.
 - **Lista de resultados con vista previa** (estilo Notepad++ / VS Code): en búsquedas sobre ficheros largos muestra el número de línea y el fragmento resaltado de cada coincidencia con salto directo al hacer clic, en una barra fija sin parpadeos.

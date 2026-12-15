@@ -47,6 +47,38 @@ export function field(label: string, value = '') {
   node.spellcheck = false;
   return node;
 }
+export function parseZoomPercent(raw: string): number | undefined {
+  const cleaned = raw.trim().replace(/\s*%$/, '').replace(',', '.');
+  if (!cleaned) return undefined;
+  const value = Number(cleaned);
+  return Number.isFinite(value) && value > 0 ? Math.round(value) : undefined;
+}
+export function zoomField(label: string, initial: number, apply: (percent: number) => void, current: () => number) {
+  const input = field(label, initial + ' %');
+  input.classList.add('uvcode-zoom');
+  input.inputMode = 'decimal';
+  input.title = label + ' (escribe un número y pulsa Intro)';
+  const commit = () => {
+    const parsed = parseZoomPercent(input.value);
+    if (parsed !== undefined) apply(parsed);
+    input.value = current() + ' %';
+  };
+  input.addEventListener('focus', () => input.select());
+  input.addEventListener('keydown', event => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      commit();
+      input.blur();
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      input.value = current() + ' %';
+      input.blur();
+    }
+  });
+  input.addEventListener('blur', commit);
+  return input;
+}
 export function select(label: string, values: readonly string[]) {
   const node = element('select', 'field');
   node.setAttribute('aria-label', label);

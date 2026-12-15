@@ -135,7 +135,7 @@ test('plugin completo en Edge con CSP estricta', { timeout: 100_000 }, async t =
       await open('/compacto.json');
       await valid();
       assert.equal(await source(), fixtures['/compacto.json']);
-      assert.equal(await tool('Restablecer zoom').textContent(), '100 %');
+      assert.equal(await page.getByRole('textbox', { name: 'Zoom', exact: true }).inputValue(), '100 %');
       await tool('Pretty Print').click();
       await page.waitForFunction(() => document.querySelectorAll('.cm-line').length > 4);
       assert.match(await source(), /^\{\n  "grupo": \[/);
@@ -245,9 +245,37 @@ test('plugin completo en Edge con CSP estricta', { timeout: 100_000 }, async t =
       assert.equal(await passive.locator('svg').getAttribute('width'), '240');
       assert.match(await page.locator('.uvcode-dimensions').textContent(), /240 × 120/);
       assert.equal(await page.locator('.uvcode-transparency').count(), 1);
+      const mainZoom = page.getByRole('textbox', { name: 'Zoom', exact: true });
+      const svgZoom = page.getByRole('textbox', { name: 'Zoom del SVG', exact: true });
+      const baseSvgBox = await passive.locator('svg').boundingBox();
+      assert.equal(Math.round(baseSvgBox.width), 240);
       await tool('Ampliar zoom del SVG').click();
       await passive.locator('svg').waitFor();
-      assert.equal(await tool('Restablecer zoom del SVG').textContent(), '125 %');
+      assert.equal(await svgZoom.inputValue(), '125 %');
+      assert.equal(Math.round((await passive.locator('svg').boundingBox()).width), 300);
+
+      await tool('Vista previa').click();
+      assert.equal(await edit.isVisible(), false);
+      assert.equal(await mainZoom.inputValue(), '125 %');
+      await tool('Reducir zoom').click();
+      await passive.locator('svg').waitFor();
+      assert.equal(await mainZoom.inputValue(), '100 %');
+      assert.equal(await svgZoom.inputValue(), '100 %');
+      assert.equal(Math.round((await passive.locator('svg').boundingBox()).width), 240);
+
+      await mainZoom.fill('110');
+      await mainZoom.press('Enter');
+      await passive.locator('svg').waitFor();
+      assert.equal(await mainZoom.inputValue(), '110 %');
+      assert.equal(await svgZoom.inputValue(), '110 %');
+      assert.equal(Math.round((await passive.locator('svg').boundingBox()).width), 264);
+
+      await svgZoom.fill('50%');
+      await svgZoom.press('Enter');
+      await passive.locator('svg').waitFor();
+      assert.equal(await svgZoom.inputValue(), '50 %');
+      assert.equal(await mainZoom.inputValue(), '50 %');
+      assert.equal(Math.round((await passive.locator('svg').boundingBox()).width), 120);
       await tool('Formatear').click();
       await page.waitForFunction(() => document.querySelectorAll('.cm-line').length > 2);
     });

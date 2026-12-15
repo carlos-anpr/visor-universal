@@ -1,6 +1,6 @@
-import { button, element, select } from './dom.ts';
+import { button, element, select, zoomField } from './dom.ts';
 
-export function webPreview(assetBase: string) {
+export function webPreview(assetBase: string, onZoom?: (percent: number) => void) {
   const pane = element('section', 'web');
   pane.setAttribute('aria-label', 'Vista previa web');
   const toolbar = element('div', 'web-tools');
@@ -9,20 +9,20 @@ export function webPreview(assetBase: string) {
   const scriptToggle = button('Scripts');
   scriptToggle.title = 'Permite ejecutar scripts locales en una vista aislada sin acceso al visor ni a la red';
   scriptToggle.setAttribute('aria-pressed', 'false');
-  const svgBar = element('div', 'svg-tools');
-  const minus = button('Reducir zoom del SVG', 'minus');
-  const plus = button('Ampliar zoom del SVG', 'plus');
-  const reset = button('Restablecer zoom del SVG', undefined, '100 %');
-  const dimensions = element('output', 'dimensions');
-  svgBar.append(minus, reset, plus, dimensions);
-  toolbar.append(viewport, reload, scriptToggle, svgBar);
-  const canvas = element('div', 'web-canvas');
-  const surround = element('div', 'web-frame');
-  canvas.append(surround); pane.append(toolbar, canvas);
   let frame: HTMLIFrameElement | undefined;
   let request = 0;
   let renderer: typeof import('./web-document.ts') | undefined;
   let html = '', svg = false, dark = false, active = false, scripts = false, scale = 1;
+  const svgBar = element('div', 'svg-tools');
+  const minus = button('Reducir zoom del SVG', 'minus');
+  const plus = button('Ampliar zoom del SVG', 'plus');
+  const zoomInput = zoomField('Zoom del SVG', 100, percent => setZoom(percent / 100), () => Math.round(scale * 100));
+  const dimensions = element('output', 'dimensions');
+  svgBar.append(minus, zoomInput, plus, dimensions);
+  toolbar.append(viewport, reload, scriptToggle, svgBar);
+  const canvas = element('div', 'web-canvas');
+  const surround = element('div', 'web-frame');
+  canvas.append(surround); pane.append(toolbar, canvas);
 
   function layout() {
     const sizes = ['', '768px', '390px'];
@@ -62,8 +62,12 @@ export function webPreview(assetBase: string) {
     surround.replaceChildren(iframe);
   }
   function setZoom(value: number) {
-    scale = Math.max(.25, Math.min(4, value));
-    reset.textContent = Math.round(scale * 100) + ' %';
+    const nextScale = Math.max(.1, Math.min(8, Math.round(value * 100) / 100));
+    const percent = Math.round(nextScale * 100);
+    zoomInput.value = percent + ' %';
+    if (nextScale === scale) return;
+    scale = nextScale;
+    onZoom?.(percent);
     redraw();
   }
   viewport.addEventListener('change', layout);
@@ -75,15 +79,21 @@ export function webPreview(assetBase: string) {
   });
   minus.addEventListener('click', () => setZoom(scale - .25));
   plus.addEventListener('click', () => setZoom(scale + .25));
-  reset.addEventListener('click', () => setZoom(1));
   return {
     pane,
+    getZoom: () => Math.round(scale * 100),
+    setZoomPercent: (percent: number) => setZoom(percent / 100),
+    stepZoom: (delta: number) => setZoom(scale + delta),
+    resetZoom: () => setZoom(1),
     update(next: string, drawing: boolean, theme: 'light' | 'dark', enabled: boolean) {
       const changed = next !== html || svg !== drawing || dark !== (theme === 'dark') || active !== enabled;
       if (svg !== drawing) {
         scripts = false;
         scriptToggle.setAttribute('aria-pressed', 'false');
         viewport.selectedIndex = 0;
+        scale = 1;
+        zoomInput.value = '100 %';
+        onZoom?.(100);
       }
       html = next; svg = drawing; dark = theme === 'dark'; active = enabled;
       if (!active) { frame?.remove(); frame = undefined; }

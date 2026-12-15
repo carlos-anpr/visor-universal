@@ -92,7 +92,7 @@
 .uvcode-button:disabled { opacity: .46; cursor: default; }
 .uvcode-field { min-width: 0; background: var(--uvcode-surface); border-color: var(--uvcode-divider); }
 .uvcode-field::placeholder { color: var(--uvcode-muted); }
-.uvcode-zoom { min-width: 58px; font-variant-numeric: tabular-nums; }
+.uvcode-zoom { width: 68px; text-align: center; padding-inline: 5px; font-variant-numeric: tabular-nums; }
 .uvcode-badge {
   margin-inline-start: auto; padding: 2px 7px; min-height: 25px; border-radius: 999px;
   color: var(--uvcode-valid); background: color-mix(in srgb, var(--uvcode-valid) 11%, var(--uvcode-surface));
