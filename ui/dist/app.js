@@ -3937,6 +3937,12 @@ Aceptar = Guardar todos y salir`
     updateStatusbar();
     updateSaveButton();
     updateTitle();
+    if (hasTauri() && await invoke("take_recovery_notice").catch(() => false)) {
+      notify(
+        "El motor web se cerró de forma inesperada. Se han restaurado las pestañas; los cambios sin guardar se han perdido.",
+        "warning"
+      );
+    }
     if (!hasTauri()) {
       notify(
         "La interfaz se está ejecutando fuera de Tauri. Algunas funciones de escritorio no estarán disponibles.",
@@ -7319,6 +7325,7 @@ Grupo: ${group.title.trim() || "Sin nombre"}` : tab.filePath;
   }
   async function installCloseRequestedListener() {
     await listen("visor://close-requested", () => {
+      void invoke("acknowledge_close_request").catch(() => void 0);
       void handleCloseRequested();
     });
   }

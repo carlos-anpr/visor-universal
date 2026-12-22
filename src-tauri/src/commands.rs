@@ -367,7 +367,22 @@ pub async fn save_app_state(app: AppHandle, state: AppState) -> CmdResult<()> {
 
 #[tauri::command]
 pub async fn get_launch_args(ctx: State<'_, AppCtx>) -> CmdResult<Vec<String>> {
-    Ok(ctx.launch_args.clone())
+    let mut pending = ctx.launch_args.lock().map_err(|_| "Argumentos bloqueados".to_string())?;
+    Ok(std::mem::take(&mut *pending))
+}
+
+/// `true` una sola vez tras recargar la UI por una caída del motor web.
+#[tauri::command]
+pub fn take_recovery_notice(ctx: State<'_, AppCtx>) -> bool {
+    ctx.recovered.swap(false, Ordering::Relaxed)
+}
+
+/// La UI ha recibido `visor://close-requested`: está viva y gestiona el cierre.
+#[tauri::command]
+pub fn acknowledge_close_request(ctx: State<'_, AppCtx>) {
+    if let Ok(mut guard) = ctx.close_guard.lock() {
+        guard.acknowledge();
+    }
 }
 
 /// La UI ya resolvió los cambios sin guardar: permitir el cierre y cerrar la ventana.

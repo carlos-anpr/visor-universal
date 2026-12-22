@@ -19,6 +19,9 @@ use plugin_core::PluginRegistry;
 use state::AppCtx;
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    disable_web_accessibility();
+
     let data_dir = plugin_core::default_data_dir();
     let launch_args = collect_launch_args();
 
@@ -75,6 +78,7 @@ fn main() {
             #[cfg(target_os = "linux")]
             if let Some(window) = app.get_webview_window("main") {
                 connect_webkit_fullscreen(&window)?;
+                connect_webkit_recovery(&window)?;
             }
             Ok(())
         })
@@ -87,8 +91,16 @@ fn main() {
                 // Si la UI no arrancó todavía (o falló el setup) se cierra sin preguntar.
                 if let Some(ctx) = window.try_state::<AppCtx>() {
                     if ctx.ui_ready.load(Ordering::Relaxed) && !ctx.allow_close.load(Ordering::Relaxed) {
-                        api.prevent_close();
-                        let _ = window.emit("visor://close-requested", ());
+                        let wait = ctx
+                            .close_guard
+                            .lock()
+                            .is_ok_and(|mut guard| guard.wait_for_ui(std::time::Instant::now()));
+                        if wait {
+                            api.prevent_close();
+                            let _ = window.emit("visor://close-requested", ());
+                        } else {
+                            eprintln!("[visor] la interfaz no responde: se cierra sin confirmar");
+                        }
                     }
                 }
             }
@@ -119,6 +131,8 @@ fn main() {
             commands::create_new_document,
             commands::copy_image_to_clipboard,
             commands::confirm_close_window,
+            commands::acknowledge_close_request,
+            commands::take_recovery_notice,
             commands::share_get_status,
             commands::share_start_pairing,
             commands::share_stop_server,
@@ -151,6 +165,55 @@ fn connect_webkit_fullscreen(window: &tauri::WebviewWindow) -> tauri::Result<()>
         let view = webview.inner();
         view.connect_enter_fullscreen(move |_| enter_window.set_fullscreen(true).is_ok());
         view.connect_leave_fullscreen(move |_| leave_window.set_fullscreen(false).is_ok());
+    })
+}
+
+/// WebKitGTK 2.52 aborta al mover el cursor por texto editable si hay accesibilidad activa
+/// (<https://github.com/WebKit/WebKit/pull/85631>). La dirección vacía desconecta solo el
+/// contenido web; quien necesite un lector de pantalla puede definir la variable a mano.
+#[cfg(target_os = "linux")]
+fn disable_web_accessibility() {
+    const VARIABLE: &str = "WEBKIT_A11Y_BUS_ADDRESS";
+    if std::env::var_os(VARIABLE).is_none() {
+        std::env::set_var(VARIABLE, "");
+    }
+}
+
+/// Si muere el proceso que pinta la UI, la recarga (la sesión se restaura desde
+/// app-state.json) y mientras tanto deja cerrar la ventana sin preguntar.
+#[cfg(target_os = "linux")]
+fn connect_webkit_recovery(window: &tauri::WebviewWindow) -> tauri::Result<()> {
+    use tauri::Manager;
+    use webkit2gtk::{WebProcessTerminationReason, WebViewExt};
+
+    let app = window.app_handle().clone();
+    window.with_webview(move |webview| {
+        webview.inner().connect_web_process_terminated(move |view, reason| {
+            if reason == WebProcessTerminationReason::TerminatedByApi {
+                return;
+            }
+            let ctx = app.state::<AppCtx>();
+            ctx.ui_ready.store(false, Ordering::Relaxed);
+            if let Ok(mut guard) = ctx.close_guard.lock() {
+                guard.acknowledge();
+            }
+            let recover = ctx
+                .crash_guard
+                .lock()
+                .is_ok_and(|mut guard| guard.should_recover(std::time::Instant::now()));
+            eprintln!("[visor] el motor web ha terminado ({reason:?}); recargar: {recover}");
+            if recover {
+                ctx.recovered.store(true, Ordering::Relaxed);
+                view.reload();
+            } else {
+                use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
+                app.dialog()
+                    .message("El motor web se ha cerrado varias veces seguidas. Cierra la ventana y vuelve a abrir Visor Universal.")
+                    .title("Visor Universal")
+                    .kind(MessageDialogKind::Error)
+                    .show(|_| {});
+            }
+        });
     })
 }
 
@@ -204,6 +267,14 @@ fn on_second_instance(app: &tauri::AppHandle, argv: Vec<String>, cwd: String) {
         }
         let _ = w.show();
         let _ = w.set_focus();
+    }
+    // Con la UI arrancando o recargándose nadie escucha el evento: se entregan al arrancar.
+    let ctx = app.state::<AppCtx>();
+    if !ctx.ui_ready.load(Ordering::Relaxed) {
+        if let Ok(mut pending) = ctx.launch_args.lock() {
+            pending.extend(paths);
+        }
+        return;
     }
     if let Err(e) = app.emit("visor://open-files", &paths) {
         eprintln!("[visor] no se pudo emitir visor://open-files: {e}");

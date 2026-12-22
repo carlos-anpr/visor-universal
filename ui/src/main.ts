@@ -436,6 +436,13 @@ async function bootstrap(): Promise<void> {
   updateSaveButton();
   updateTitle();
 
+  if (hasTauri() && (await invoke<boolean>('take_recovery_notice').catch(() => false))) {
+    notify(
+      'El motor web se cerró de forma inesperada. Se han restaurado las pestañas; los cambios sin guardar se han perdido.',
+      'warning'
+    );
+  }
+
   if (!hasTauri()) {
     notify(
       'La interfaz se está ejecutando fuera de Tauri. Algunas funciones de escritorio no estarán disponibles.',
@@ -4467,6 +4474,8 @@ async function handleOpenFiles(paths: string[]): Promise<void> {
 
 async function installCloseRequestedListener(): Promise<void> {
   await listen('visor://close-requested', () => {
+    // Acuse inmediato: sin él, el host entiende que la interfaz está colgada.
+    void invoke('acknowledge_close_request').catch(() => undefined);
     void handleCloseRequested();
   });
 }
