@@ -38,12 +38,12 @@ test('la rueda recorre todas las pestañas y redibujar no las mueve', { timeout:
 
     const tabs = page.locator('#uv-tabs');
     const place = () => tabs.evaluate((el) => ({ left: el.scrollLeft, max: el.scrollWidth - el.clientWidth }));
-    /** Gira lo justo para llegar al extremo desde donde esté: hacia arriba (positivo aquí), al último. */
+    /** Gira lo justo para llegar al extremo desde donde esté: hacia abajo (positivo aquí), al último. */
     const wheel = async (target, delta) => {
       const box = await page.locator(target).boundingBox();
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       const { left, max } = await place(), turns = Math.ceil((delta > 0 ? max - left : left) / Math.abs(delta));
-      for (let i = 0; i < turns; i += 1) await page.mouse.wheel(0, -delta);
+      for (let i = 0; i < turns; i += 1) await page.mouse.wheel(0, delta);
       await page.waitForTimeout(200);
     };
     for (const target of ['#uv-tabs', '#uv-tabs-prev', '#uv-btn-newtab']) {
@@ -59,9 +59,9 @@ test('la rueda recorre todas las pestañas y redibujar no las mueve', { timeout:
     for (const [delta, end] of [[-100, 'primera'], [100, 'última']]) {
       await wheel('#uv-tabs', delta);
       const edge = await place();
-      for (let i = 0; i < 12; i += 1) { await page.mouse.wheel(0, -delta); await page.waitForTimeout(i % 4 ? 15 : 200); }
+      for (let i = 0; i < 12; i += 1) { await page.mouse.wheel(0, delta); await page.waitForTimeout(i % 4 ? 15 : 200); }
       assert.deepEqual(await place(), edge, `se queda en la ${end}`);
-      await page.mouse.wheel(0, delta);
+      await page.mouse.wheel(0, -delta);
       await page.waitForTimeout(60);
       assert.notEqual((await place()).left, edge.left, 'al invertir el giro vuelve');
     }

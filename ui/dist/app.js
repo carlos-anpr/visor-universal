@@ -4706,7 +4706,7 @@ Aceptar = Guardar todos y salir`
       return;
     }
     const unit = event.deltaMode === 1 ? 40 : event.deltaMode === 2 ? tabsEl.clientWidth : 1;
-    const delta = (Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? -event.deltaY : event.deltaX) * unit;
+    const delta = (Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX) * unit;
     if (delta === 0) {
       return;
     }

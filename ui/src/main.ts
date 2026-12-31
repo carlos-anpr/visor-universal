@@ -1300,11 +1300,11 @@ function onTabsWheel(event: WheelEvent): void {
   if (tabsEl.scrollWidth <= tabsEl.clientWidth + 2) {
     return;
   }
-  // Hacia arriba avanza hasta el último documento y hacia abajo vuelve al primero; el giro horizontal va tal cual.
+  // Hacia abajo avanza hasta el último documento y hacia arriba vuelve al primero; el giro horizontal va tal cual.
   // Según el ratón y Windows, la rueda llega en píxeles, líneas o páginas.
   const unit = event.deltaMode === 1 ? 40 : event.deltaMode === 2 ? tabsEl.clientWidth : 1;
   const delta =
-    (Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? -event.deltaY : event.deltaX) * unit;
+    (Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX) * unit;
   if (delta === 0) {
     return;
   }
