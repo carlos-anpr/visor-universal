@@ -497,12 +497,12 @@
     }
     return api(command, args);
   }
-  async function invokeBytes(command, body) {
+  async function invokeBytes(command, body, headers) {
     const api = window.__TAURI__?.core?.invoke;
     if (typeof api !== "function") {
       throw new Error("La API de escritorio de Tauri no está disponible.");
     }
-    return api(command, body);
+    return headers ? api(command, body, { headers }) : api(command, body);
   }
   async function listen(event, handler) {
     const api = window.__TAURI__?.event?.listen;
@@ -904,6 +904,12 @@
     }
     listSiblingFiles(extensions) {
       return this.options.listSiblingFiles(extensions);
+    }
+    officeFonts(families) {
+      return this.options.officeFonts(families);
+    }
+    wordLayout(bytes, prefix) {
+      return this.options.wordLayout(bytes, prefix);
     }
     copyImage(pngBytes, options) {
       return this.options.copyImage(pngBytes, options);
@@ -3804,6 +3810,8 @@ Aceptar = Guardar todos y salir`
   var newDocMenuRendered = false;
   var tabsResizeObserver = null;
   var tabsScrollFrame = 0;
+  var revealedTabId = null;
+  var SESSION_TABS = 500;
   var suppressTabClick = false;
   var suppressTabClickTimer = 0;
   var openInFlight = /* @__PURE__ */ new Set();
@@ -4172,6 +4180,7 @@ Aceptar = Guardar todos y salir`
   }
   function commitTabGroupsChange() {
     pruneEmptyGroups(state.tabs, state.tabGroups);
+    revealedTabId = null;
     renderTabBar();
     const popoverGroupId = tabGroupUI?.getOpenPopoverGroupId() ?? null;
     if (popoverGroupId) {
@@ -4672,7 +4681,7 @@ Aceptar = Guardar todos y salir`
     }
   }
   function wireTabsNavigation() {
-    tabsEl.addEventListener("wheel", onTabsWheel, { passive: false });
+    titlebarEl.addEventListener("wheel", onTabsWheel, { passive: false });
     tabsEl.addEventListener("scroll", updateTabsOverflow, { passive: true });
     tabsPrevBtn.addEventListener("click", () => {
       tabsEl.scrollBy({ left: -220, behavior: "smooth" });
@@ -4696,7 +4705,8 @@ Aceptar = Guardar todos y salir`
     if (tabsEl.scrollWidth <= tabsEl.clientWidth + 2) {
       return;
     }
-    const delta = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
+    const unit = event.deltaMode === 1 ? 40 : event.deltaMode === 2 ? tabsEl.clientWidth : 1;
+    const delta = (Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? -event.deltaY : event.deltaX) * unit;
     if (delta === 0) {
       return;
     }
@@ -4706,6 +4716,10 @@ Aceptar = Guardar todos y salir`
     }
     if (newDocMenuOpen) {
       closeNewDocumentMenu();
+    }
+    if (tabsScrollFrame) {
+      cancelAnimationFrame(tabsScrollFrame);
+      tabsScrollFrame = 0;
     }
     tabsEl.scrollLeft += delta;
     updateTabsOverflow();
@@ -5529,7 +5543,7 @@ Aceptar = Guardar todos y salir`
       const appState = normalizeAppState(await invoke("get_app_state"));
       state.theme = appState.theme;
       state.recent = appState.recentFiles.slice(0, 20);
-      state.lastTabs = appState.lastTabs.slice(0, 20);
+      state.lastTabs = appState.lastTabs.slice(0, SESSION_TABS);
       state.savedTabGroups = appState.tabGroups;
       state.savedTabGroupMap = appState.tabGroupMap;
       applyTheme(state.theme, false);
@@ -5569,7 +5583,7 @@ Aceptar = Guardar todos y salir`
   }
   async function persistAppState() {
     const recentFiles = state.recent.slice(0, 20);
-    const lastTabs = state.tabs.filter((tab) => !tab.closed).map((tab) => tab.filePath).slice(0, 20);
+    const lastTabs = state.tabs.filter((tab) => !tab.closed).map((tab) => tab.filePath).slice(0, SESSION_TABS);
     const { tabGroups, tabGroupMap } = tabGroupsRestored ? serializeTabGroups(state.tabs, state.tabGroups) : { tabGroups: state.savedTabGroups, tabGroupMap: state.savedTabGroupMap };
     cacheSessionLocally();
     try {
@@ -5661,7 +5675,7 @@ Aceptar = Guardar todos y salir`
     const launch = dedupePaths(launchArgs);
     const lastTabs = dedupePaths(state.lastTabs);
     const startupPaths = dedupePaths([
-      ...lastTabs.slice(0, Math.max(0, 20 - launch.length)),
+      ...lastTabs.slice(0, Math.max(0, SESSION_TABS - launch.length)),
       ...launch
     ]);
     if (startupPaths.length === 0) {
@@ -5680,6 +5694,7 @@ Aceptar = Guardar todos y salir`
       samePath
     );
     tabGroupsRestored = true;
+    revealedTabId = null;
     renderTabBar();
     saveStateSoon();
   }
@@ -6068,6 +6083,7 @@ Aceptar = Guardar todos y salir`
       saveStateSoon();
     }
     syncSplitLayout();
+    revealedTabId = null;
     renderTabBar();
     updateWorkspaceVisibility();
     updateStatusbar();
@@ -6274,13 +6290,18 @@ Grupo: ${group.title.trim() || "Sin nombre"}` : tab.filePath;
     const activeEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const focusedGroupId = activeEl && tabsEl.contains(activeEl) ? activeEl.closest(".uv-tab-group-header")?.dataset.groupId ?? null : null;
     const focusedTabId = !focusedGroupId && activeEl && tabsEl.contains(activeEl) ? activeEl.closest(".uv-tab")?.dataset.tabId ?? null : null;
+    const scrolled = tabsEl.scrollLeft;
     tabsEl.innerHTML = parts.join("");
+    tabsEl.scrollLeft = scrolled;
     if (focusedGroupId) {
       findGroupHeaderEl(focusedGroupId)?.focus({ preventScroll: true });
     } else if (focusedTabId) {
       tabsEl.querySelector(`.uv-tab[data-tab-id="${focusedTabId}"]`)?.focus({ preventScroll: true });
     }
-    scrollActiveTabIntoView();
+    if (state.activeTabId !== revealedTabId) {
+      revealedTabId = state.activeTabId;
+      scrollActiveTabIntoView();
+    }
     updateTabsOverflow();
     syncSplitLayout();
     refreshTabsMenuIfOpen();
@@ -6750,6 +6771,8 @@ Grupo: ${group.title.trim() || "Sin nombre"}` : tab.filePath;
         });
         return Array.isArray(raw) ? raw.filter((item) => typeof item === "string") : [];
       },
+      officeFonts: (families) => invoke("office_fonts", { families }),
+      wordLayout: async (bytes, prefix) => new Uint8Array(await invokeBytes("word_layout", bytes, { prefix })),
       copyImage: async (pngBytes, options) => {
         const base64Png = bytesToBase64(toUint8Array(pngBytes));
         await invoke("copy_image_to_clipboard", {
@@ -6850,6 +6873,7 @@ Grupo: ${group.title.trim() || "Sin nombre"}` : tab.filePath;
     const disabledPlugin = state.plugins.find(
       (plugin) => !plugin.enabled && plugin.manifest.extensions.includes(extension)
     ) ?? null;
+    const textReady = state.plugins.some((plugin) => plugin.enabled && plugin.manifest.extensions.includes("txt"));
     const actions = disabledPlugin ? `<button type="button" class="uv-btn uv-btn-primary" data-action="enable">${icons.check}<span>Activar «${escapeHtml(disabledPlugin.manifest.name)}»</span></button>
        <button type="button" class="uv-btn" data-action="plugins">${icons.plugins}<span>Instalar plugin…</span></button>
        <button type="button" class="uv-btn uv-btn-ghost" data-action="close">Cerrar pestaña</button>` : `<button type="button" class="uv-btn uv-btn-primary" data-action="plugins">${icons.plugins}<span>Instalar plugin…</span></button>
@@ -6859,7 +6883,7 @@ Grupo: ${group.title.trim() || "Sin nombre"}` : tab.filePath;
       <div class="uv-state-icon ${fileKindClass(extension)}">${fileIconSvg(extension)}</div>
       <span class="uv-state-eyebrow">${escapeHtml(tab.fileName)}</span>
       <h2>Extensión no soportada</h2>
-      <p>Ningún plugin activo puede abrir archivos <strong>${escapeHtml(extensionLabel(extension))}</strong>.</p>
+      <p>Ningún plugin activo puede abrir archivos <strong>${escapeHtml(extensionLabel(extension))}</strong>${textReady && !disabledPlugin ? ", y su contenido no es texto" : ""}.</p>
       ${disabledPlugin ? `<div class="uv-state-note">El plugin <strong>${escapeHtml(disabledPlugin.manifest.name)}</strong> está instalado pero desactivado.</div>` : '<div class="uv-state-note">Instala un plugin compatible o arrastra un paquete <code>.uvplugin</code> a la ventana.</div>'}
       <div class="uv-state-actions">${actions}</div>
       <p class="uv-state-hint">Los plugins se instalan al instante, sin reiniciar la aplicación.</p>

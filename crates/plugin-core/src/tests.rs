@@ -329,6 +329,23 @@ fn plugin_integrado_en_carpeta_y_actualizacion_de_version() {
 }
 
 #[test]
+fn plugin_integrado_antiguo_no_rebaja_el_instalado() {
+    let (t, r) = registry();
+    let (old, new) = (t.path().join("viejos"), t.path().join("nuevos"));
+    fs::create_dir_all(&old).unwrap();
+    fs::create_dir_all(&new).unwrap();
+    plugin_zip(&old, "visor.pptx", "1.9.0");
+    // Con paquetes viejos por delante, gana el más nuevo; «1.10» es mayor que «1.9».
+    let recent = plugin_zip(&new, "visor.pptx", "1.10.0");
+    assert_eq!(r.ensure_bundled_plugins(&[old.clone(), new]).unwrap(), vec!["visor.pptx"]);
+    assert_eq!(r.get_plugin("visor.pptx").unwrap().manifest.version, "1.10.0");
+    // Si sólo quedan los viejos, no se toca lo instalado.
+    fs::remove_file(recent).unwrap();
+    assert!(r.ensure_bundled_plugins(&[old]).unwrap().is_empty());
+    assert_eq!(r.get_plugin("visor.pptx").unwrap().manifest.version, "1.10.0");
+}
+
+#[test]
 fn backend_fuera_del_plugin_o_inexistente() {
     let (t, r) = registry();
     let src = plugin_dir_src(t.path(), "be.plugin", "1");
@@ -444,4 +461,27 @@ fn instala_y_ejecuta_backend_linux_desde_zip_y_carpeta() {
     fs::remove_file(src.join(arm64)).unwrap();
     assert!(matches!(registry.install_from_dir(&src), Err(PluginError::InvalidPackage(_))));
     verify(registry.get_plugin("linux.plugin").unwrap());
+}
+
+#[test]
+fn texto_con_extension_desconocida_va_al_visor_de_texto() {
+    let (t, r) = registry();
+    r.install_from_dir(plugin_dir_src(t.path(), "visor.pdf", "1")).unwrap();
+    let text = plugin_dir_src(t.path(), "visor.code", "1");
+    fs::write(text.join("manifest.json"), manifest_json("visor.code", "1", &["txt"])).unwrap();
+    r.install_from_dir(&text).unwrap();
+    let id = |name: &str, bytes: &[u8]| {
+        let path = t.path().join(name);
+        fs::write(&path, bytes).unwrap();
+        r.resolve_for_path(&path).unwrap().map(|p| p.manifest.id)
+    };
+    assert_eq!(id("notas.xyz", "año nuevo\r\n".as_bytes()).as_deref(), Some("visor.code"));
+    assert_eq!(id("LEEME", b"sin extension").as_deref(), Some("visor.code"));
+    assert_eq!(id("foto.xyz", b"\x89PNG\r\n\x1a\n\0\0\0\r"), None);
+    assert_eq!(id("texto.pdf", b"solo texto").as_deref(), Some("visor.pdf"));
+    // Con el visor de PDF desactivado se ofrece activarlo, no abrirlo como texto.
+    r.set_enabled("visor.pdf", false).unwrap();
+    assert_eq!(id("texto.pdf", b"solo texto"), None);
+    r.set_enabled("visor.code", false).unwrap();
+    assert_eq!(id("notas.xyz", b"hola"), None);
 }

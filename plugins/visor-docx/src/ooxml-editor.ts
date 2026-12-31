@@ -182,6 +182,24 @@ export class WordStyles {
     }
     return result;
   }
+  styleId(paragraph: Element) {
+    const direct = val(child(child(paragraph, 'pPr'), 'pStyle'));
+    if (direct) return direct;
+    for (const [key, style] of this.items) if (val(style, 'type') === 'paragraph' && /^(?:1|true)$/.test(val(style, 'default') ?? '')) return key;
+  }
+  spacing(paragraph: Element, key: string) {
+    for (const props of [child(paragraph, 'pPr'), ...this.lineage(this.styleId(paragraph)).map(style => child(style, 'pPr'))]) {
+      const found = val(child(props, 'spacing'), key);
+      if (found !== undefined) return found;
+    }
+  }
+  flag(paragraph: Element, name: string) {
+    for (const props of [child(paragraph, 'pPr'), ...this.lineage(this.styleId(paragraph)).map(style => child(style, 'pPr'))]) {
+      const found = child(props, name);
+      if (found) return !/^(?:0|false|off)$/.test(val(found) ?? '1');
+    }
+    return false;
+  }
   private nameLevel(name: string | undefined) {
     return Number(/^(?:heading|t[ií]tulo)[ _-]*([1-9])$/i.exec(name ?? '')?.[1]) || 0;
   }

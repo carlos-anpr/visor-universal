@@ -1,11 +1,11 @@
 {
   "name": "visor-docx",
-  "version": "1.3.2",
+  "version": "1.5.0",
   "type": "module",
   "private": true,
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node scripts/fidelity-unit.mjs && node scripts/smoke.mjs"
+    "test": "npm run build && node scripts/fidelity-unit.mjs && node scripts/smoke.mjs"
   },
   "dependencies": {
     "cfb": "^1.2.2",

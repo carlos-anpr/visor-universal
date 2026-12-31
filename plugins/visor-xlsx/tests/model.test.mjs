@@ -193,3 +193,33 @@ test('lectura local de XLS y ODS', async () => {
     assert.equal(reopened.book.worksheets[0].getCell('A2').value, 'Niñez');
   }
 });
+
+test('sin editar se muestra lo que guardó Excel, también el cero; al editar se recalcula', async () => {
+  const x = new ExcelJS.Workbook(), s = x.addWorksheet('Hoja');
+  s.addRows([[1], [2]]);
+  s.getCell('B1').value = { formula: 'FUNCION.RARA(A1)', result: 0 };
+  s.getCell('B2').value = { formula: 'SUM(A1:A2)', result: 77 };
+  s.getCell('B3').value = { formula: 'FUNCION.RARA(A2)', result: false };
+  const doc = await Spreadsheet.open(new Uint8Array(await x.xlsx.writeBuffer()), 'xlsx'), sheet = doc.book.worksheets[0];
+  assert.equal(doc.value(sheet, 1, 2), 0);
+  assert.equal(doc.value(sheet, 2, 2), 77);
+  assert.equal(doc.value(sheet, 3, 2), false);
+  doc.edit(sheet, change => change(1, 1, cell => { cell.value = 5; }));
+  assert.equal(doc.value(sheet, 2, 2), 7);
+  assert.equal(doc.value(sheet, 1, 2), 0);
+});
+
+test('funciones de fecha, redondeo y criterios múltiples', () => {
+  const x = new ExcelJS.Workbook(), s = x.addWorksheet('Hoja');
+  s.addRows([['A', 1, 10], ['B', 2, 20], ['A', 3, 30]]);
+  const formulas = [
+    ['WEEKDAY(DATE(2026,12,30),2)', 3], ['DIASEM(FECHA(2026;12;30);2)', 3], ['DAY(EOMONTH(DATE(2026,2,3),0))', 28],
+    ['MONTH(EDATE(DATE(2026,1,31),1))', 2], ['HOUR(0.5)', 12], ['ISEVEN(4)', true], ['ISODD(4)', false],
+    ['ROW(C7)', 7], ['ROWS(A1:B3)', 3], ['COLUMNS(A1:B3)', 2], ['IFNA(3,1)', 3], ['ROUNDUP(1.21,1)', 1.3], ['ROUNDDOWN(1.29,1)', 1.2],
+    ['COUNTIFS(A1:A3,"A",B1:B3,">1")', 1], ['SUMIFS(C1:C3,A1:A3,"A",B1:B3,">0")', 40], ['AVERAGEIFS(C1:C3,A1:A3,"A")', 20],
+    ['LARGE(B1:B3,2)', 2], ['SMALL(B1:B3,1)', 1], ['MEDIAN(B1:B3)', 2],
+  ];
+  formulas.forEach(([formula], i) => { s.getCell(i + 1, 5).value = { formula }; });
+  const doc = new Spreadsheet(x);
+  formulas.forEach(([formula, expected], i) => assert.equal(doc.value(s, i + 1, 5), expected, formula));
+});

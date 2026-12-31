@@ -2,7 +2,7 @@
   --uvxls-bg: var(--uv-bg, #f3f6fa);
   --uvxls-surface: var(--uv-surface, #fff);
   --uvxls-raised: var(--uv-surface-2, #f4f7fb);
-  --uvxls-text: var(--uv-text, #162435);
+  --uvxls-text: var(--uv-text, #162435); --uvxls-ink: #000;
   --uvxls-muted: var(--uv-text-muted, #52667b);
   --uvxls-edge: var(--uv-border, #dce5ef);
   --uvxls-accent: var(--uv-accent, #2563eb);
@@ -19,7 +19,7 @@
   --uvxls-bg: var(--uv-bg, #0d1117);
   --uvxls-surface: var(--uv-surface, #161b22);
   --uvxls-raised: var(--uv-surface-2, #202938);
-  --uvxls-text: var(--uv-text, #f1f5f9);
+  --uvxls-text: var(--uv-text, #f1f5f9); --uvxls-ink: var(--uvxls-text);
   --uvxls-muted: var(--uv-text-muted, #a7b6c8);
   --uvxls-edge: var(--uv-border, #344153);
   --uvxls-accent: var(--uv-accent, #83b3ff);
@@ -88,15 +88,27 @@
 .uvxls-cell, .uvxls-header, .uvxls-filter-trigger, .uvxls-fill-handle, .uvxls-guide, .uvxls-cell-editor {
   position: absolute; box-sizing: border-box;
 }
+.uvxls-rail { position: absolute; display: flex; align-items: flex-start; pointer-events: none; }
+.uvxls-rail > * { position: sticky; flex: none; pointer-events: auto; }
 .uvxls-cell {
-  display: block; padding: 0 calc(7px * var(--uvxls-zoom)); overflow: hidden; align-content: center;
+  display: block; padding: 0 calc(2px * var(--uvxls-zoom)); overflow: hidden; align-content: end;
   border: 0 solid var(--uvxls-edge); border-right-width: 1px; border-bottom-width: 1px;
   background: var(--uvxls-surface); font-size: calc(13px * var(--uvxls-zoom));
-  line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; cursor: cell;
+  line-height: 1.2; text-overflow: clip; white-space: nowrap; cursor: cell; background-origin: border-box;
 }
+.uvxls-canvas.uvxls-no-grid .uvxls-cell { border-color: transparent; }
 .uvxls-cell.uvxls-pin-x, .uvxls-cell.uvxls-pin-y { z-index: 3; }
 .uvxls-cell.uvxls-pin-x.uvxls-pin-y { z-index: 4; }
 .uvxls-cell.uvxls-wrapped { white-space: pre-wrap; overflow-wrap: anywhere; }
+.uvxls-cell.uvxls-overflow:not(.uvxls-pin-x):not(.uvxls-pin-y) { overflow: visible; z-index: 1; }
+.uvxls-text { display: block; min-width: 0; white-space: pre; overflow: hidden; }
+.uvxls-cell.uvxls-slanted { overflow: visible; background: none !important; border-color: transparent !important; }
+.uvxls-slant { position: absolute; z-index: 1; inset: 0; box-sizing: border-box; background-origin: border-box; pointer-events: none; }
+.uvxls-text.uvxls-turned { position: absolute; z-index: 2; overflow: visible; width: max-content; }
+.uvxls-text.uvxls-filled { display: flex; white-space: pre; }
+.uvxls-fill { flex: 1 1 0; min-width: 0; overflow: hidden; }
+.uvxls-cell.uvxls-wrapped .uvxls-text { white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; text-overflow: clip; }
+.uvxls-cell.uvxls-vertical .uvxls-text { writing-mode: vertical-rl; text-orientation: upright; width: auto; margin: 0 auto; }
 .uvxls-cell.uvxls-numeric { text-align: right; font-variant-numeric: tabular-nums; }
 .uvxls-cell.uvxls-selected { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--uvxls-accent) 42%, transparent); }
 .uvxls-cell.uvxls-active { outline: 2px solid var(--uvxls-accent); outline-offset: -2px; }
@@ -127,6 +139,33 @@
   position: absolute; z-index: 13; pointer-events: none; padding: 3px 8px; border-radius: 999px;
   white-space: nowrap; background: var(--uvxls-accent); color: var(--uvxls-accent-text);
   font-variant-numeric: tabular-nums; font-size: 11px; font-weight: 650;
+}
+.uvxls-drawings {
+  position: absolute; inset: 0; z-index: 2; pointer-events: none; user-select: none;
+  color: #000; font: 11pt/1.2 Calibri, Arial, sans-serif;
+  font-kerning: normal; font-variant-ligatures: none; text-rendering: geometricPrecision; text-align: start;
+}
+.uvxls-drawings * { box-sizing: border-box; pointer-events: none !important; }
+.uvxls-drawing-item { position: absolute; overflow: visible; }
+.uvxls-drawing-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: visible; }
+.uvxls-drawings :is(.uvppt-shape, .uvppt-drawing, .uvppt-group) { position: absolute; }
+.uvxls-drawings .uvppt-drawing { inset: 0 auto auto 0; overflow: visible; }
+.uvxls-drawings .uvppt-group { inset: 0; transform-origin: 0 0; }
+.uvxls-drawings .uvppt-textbox { position: absolute; inset: 0; display: flex; flex-direction: column; white-space: pre-wrap; overflow-wrap: anywhere; }
+.uvxls-drawings .uvppt-paragraph { min-width: 0; flex: none; margin: 0; }
+.uvxls-drawings .uvppt-bullet { display: inline-block; text-indent: 0; }
+.uvxls-drawings .uvppt-bullet img { vertical-align: middle; }
+.uvxls-drawings .uvppt-chart { position: absolute; inset: 0; }
+.uvxls-drawings .uvppt-table { position: absolute; inset: 0 auto auto 0; display: grid; }
+.uvxls-drawings .uvppt-table-row { display: contents; }
+.uvxls-drawings .uvppt-cell { position: relative; display: flex; min-width: 0; min-height: 0; }
+.uvxls-drawings .uvppt-cell > .uvppt-textbox { position: relative; inset: auto; flex: 1; min-width: 0; }
+.uvxls-drawings .uvppt-cell-fill { position: absolute; }
+.uvxls-drawings .uvppt-cell-edge { position: absolute; z-index: 1; }
+.uvxls-drawings .uvppt-symbol { font-style: inherit; }
+.uvxls-drawings .uvppt-diagram-box {
+  position: absolute; display: flex; align-items: center; justify-content: center;
+  overflow: hidden; padding: 2px; border-radius: 4px; text-align: center; line-height: 1.15;
 }
 .uvxls-objects { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
 .uvxls-object {
@@ -218,3 +257,14 @@
   .uvxls-print-row { break-inside: avoid; }
   .uvxls-print th { background: #e9eef5; }
 }
+
+.uvxls-cell.uvxls-cf-graphic { display: flex; align-items: center; gap: 4px; }
+.uvxls-cf-value { position: relative; z-index: 1; flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: inherit; }
+.uvxls-cf-bar-track { position: absolute; inset: 1px 2px; z-index: 0; pointer-events: none; }
+.uvxls-cf-bar-fill { position: absolute; top: 0; bottom: 0; box-sizing: border-box; }
+.uvxls-cf-bar-axis { position: absolute; top: -1px; bottom: -1px; width: 1px; }
+.uvxls-cf-icon { position: relative; z-index: 1; flex: 0 0 auto; display: inline-flex; width: 1.07em; height: 1.07em; }
+.uvxls-cf-icon svg { width: 100%; height: 100%; display: block; }
+.uvxls-cell.uvxls-sparkline { padding: 0; }
+.uvxls-sparkline-graphic { display: block; width: 100%; height: 100%; }
+.uvxls-sparkline svg { display: block; width: 100%; height: 100%; overflow: visible; }

@@ -1,8 +1,10 @@
 import { renderAsync } from 'docx-preview';
-import { child, paragraphs, parseXml, readDocx, wordElements, saveDocxEdits, val, withBookmarks } from './ooxml-editor';
+import { child, paragraphs, parseXml, readDocx, wordElements, saveDocxEdits, val, withBookmarks, WordStyles } from './ooxml-editor';
 import { element, escapeHtml } from './dom';
 import { paginateSections } from './pagination';
 import { bulletGlyph } from './legacy-model';
+import { applyNaturalHeights, applyParagraphGaps, applyTableGrids, fillPageFields, lineRules, markPageFields, normalizeBreaks, setLineSpacing, translateSpacing, trustsBreaks } from './word-layout';
+import { layoutWord, type WordLayout } from './word-engine';
 import JSZip from 'jszip';
 
 const options = {
@@ -28,6 +30,7 @@ async function render(bytes: Uint8Array) {
   const page = element('div', 'reading');
   const styles = element('div', 'reading-styles');
   await renderAsync(Uint8Array.from(bytes).buffer, page, styles, options);
+  for (const sheet of styles.querySelectorAll('style')) sheet.textContent = translateSpacing(sheet.textContent ?? '');
   for (const link of page.querySelectorAll('a[href]')) {
     if (!/^(?:#|https?:|mailto:)/i.test(link.getAttribute('href') ?? '')) link.removeAttribute('href');
     link.removeAttribute('target');
@@ -105,10 +108,10 @@ function applySpacing(p: HTMLElement, xml: Element, binary: boolean) {
   }
   const line=Number(val(prop,'line')), rule=val(prop,'lineRule');
   if(line>0){
-    if(rule==='exact')p.style.lineHeight=line/15+'px';
-    else if(rule==='atLeast')p.style.lineHeight='max('+line/15+'px, 1.14em)';
-    else p.style.lineHeight=String(line/240*1.14);
-  } else if(binary) p.style.lineHeight='1.14';
+    if(rule==='exact')setLineSpacing(p,0,line/15);
+    else if(rule==='atLeast')setLineSpacing(p,1,line/15);
+    else setLineSpacing(p,line/240);
+  } else if(binary) setLineSpacing(p,1);
 }
 
 function renderBullets(xml: Document | undefined, nodes: Map<number,HTMLElement>, source: Element[]) {
@@ -163,15 +166,32 @@ function polishInline(page: HTMLElement, doc: Document, nodes: Map<number, HTMLE
   page.querySelectorAll('p').forEach(p=>finishTabs(p,sources.get(p)));
 }
 
-export async function renderReading(bytes: Uint8Array, doc: Document, prefix: string, matchId: string) {
-  const [marked,numbering] = await Promise.all([
-    saveDocxEdits(bytes, withBookmarks(doc, prefix)),
-    JSZip.loadAsync(bytes).then(zip=>zip.file('word/numbering.xml')?.async('string')).then(xml=>xml?parseXml(xml):undefined).catch(()=>undefined),
+const highlights = (matchId: string) => '::highlight(' + matchId + '){background:#ffe156;color:#201900}' +
+  '::highlight(' + matchId + '-active){background:#ff993b;color:#271000}';
+
+/** Lectura con el motor nativo si el anfitrión lo ofrece; si no, o si falla, con el del navegador. */
+export async function renderReading(bytes: Uint8Array, doc: Document, prefix: string, matchId: string, layout?: WordLayout) {
+  // Los .doc antiguos se convierten a un .docx mínimo con reglas propias de espaciado.
+  if (layout && doc.documentElement.getAttributeNS('urn:visor-universal:word','imported') !== 'binary') {
+    try {
+      const { page, css, fonts, nodes } = await layoutWord(layout,bytes,doc,prefix);
+      const styles = element('div','reading-styles'), style = document.createElement('style');
+      style.textContent = appearance + css + highlights(matchId);
+      styles.append(style);
+      return { page, styles, nodes, fonts, pages: page.querySelectorAll('section.uvdocx-doc').length };
+    } catch (error) { console.warn('Motor de Word nativo no disponible para este documento:', error); }
+  }
+  return { ...await renderInBrowser(bytes,doc,prefix,matchId), fonts: '' };
+}
+
+async function renderInBrowser(bytes: Uint8Array, doc: Document, prefix: string, matchId: string) {
+  const [marked,numbering,wordStyles] = await Promise.all([
+    saveDocxEdits(bytes, normalizeBreaks(withBookmarks(doc, prefix))).then(markPageFields),
+    ...['numbering','styles'].map(part=>JSZip.loadAsync(bytes).then(zip=>zip.file('word/'+part+'.xml')?.async('string')).then(xml=>xml?parseXml(xml):undefined).catch(()=>undefined)),
   ]);
   const { page, styles } = await render(marked);
   const css = document.createElement('style');
-  css.textContent = appearance + '::highlight(' + matchId + '){background:#ffe156;color:#201900}' +
-    '::highlight(' + matchId + '-active){background:#ff993b;color:#271000}';
+  css.textContent = appearance + lineRules + highlights(matchId);
   styles.append(css);
   const nodes = new Map<number, HTMLElement>();
   for (const anchor of page.querySelectorAll<HTMLElement>('[id^="' + prefix + '"]')) {
@@ -189,15 +209,19 @@ export async function renderReading(bytes: Uint8Array, doc: Document, prefix: st
     // Force style and font selection before waiting for fonts used by the document.
     page.getBoundingClientRect();
     await document.fonts.ready;
+    applyTableGrids(nodes,paragraphs(doc));
+    applyNaturalHeights(page);
     polishInline(page,doc,nodes,numbering);
-    paginateSections(page);
+    applyParagraphGaps(nodes,paragraphs(doc),new WordStyles(wordStyles));
+    paginateSections(page,trustsBreaks(doc) ? 24 : 1);
+    fillPageFields(page);
   } finally { probe.remove(); }
   return { page, styles, nodes, pages: page.querySelectorAll('section.uvdocx-doc').length };
 }
 
-export async function standalone(bytes: Uint8Array, name: string) {
+export async function standalone(bytes: Uint8Array, name: string, layout?: WordLayout) {
   const { doc } = await readDocx(bytes);
-  const { page, styles } = await renderReading(bytes,doc,'uvdocx-export-paragraph-','uvdocx-export-hits');
+  const { page, styles, fonts } = await renderReading(bytes,doc,'uvdocx-export-paragraph-','uvdocx-export-hits',layout);
   const printSizes = [...page.querySelectorAll<HTMLElement>('section.uvdocx-doc')].map((sheet,index)=>{
     const size = [sheet.style.width,sheet.style.minHeight];
     if(!size.every(value=>/^\d+(?:\.\d+)?(?:px|pt|mm|cm|in)$/.test(value))) return '';
@@ -205,7 +229,7 @@ export async function standalone(bytes: Uint8Array, name: string) {
     sheet.style.setProperty('page',rule);
     return '@page '+rule+'{size:'+size.join(' ')+';margin:0}';
   }).join('');
-  const css = Array.from(styles.querySelectorAll('style'), style => style.textContent ?? '').join('\n')
+  const css = fonts + Array.from(styles.querySelectorAll('style'), style => style.textContent ?? '').join('\n')
     .replace(/<\/style/gi, '<\\/style') + printSizes;
   return '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:; font-src data:">' +

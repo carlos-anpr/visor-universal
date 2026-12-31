@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import JSZip from 'jszip';
 import { binaryFixture, html, mhtml, rtf, wordml } from './legacy-fixtures.mjs';
 
@@ -63,6 +65,24 @@ const longBody='<w:tbl><w:tblPr><w:tblW w:w="6000" w:type="dxa"/></w:tblPr>'+
   '<w:p><w:pPr><w:pStyle w:val="Heading2"/></w:pPr>'+text('Fin de tabla y documento')+'</w:p>';
 longZip.file('word/document.xml',content.replace(/(<w:body>)[\s\S]*?(<w:sectPr>)/,'$1'+longBody+'$2'));
 const longDoc=await longZip.generateAsync({type:'nodebuffer'});
+// Gráfico, forma sin equivalente nativo, trama, diagonales, capital y salto continuo.
+const C='http://schemas.openxmlformats.org/drawingml/2006/chart', WPS='http://schemas.microsoft.com/office/word/2010/wordprocessingShape';
+const inline=(id,uri,inner,cx=2540000,cy=1270000)=>`<w:drawing><wp:inline><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="Objeto ${id}"/><a:graphic><a:graphicData uri="${uri}">${inner}</a:graphicData></a:graphic></wp:inline></w:drawing>`;
+// Imagen flotante con sombra: el motor no conserva su descripción, solo el archivo.
+const floating=`<w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="5" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>3810000</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>6350000</wp:posOffset></wp:positionV><wp:extent cx="1270000" cy="635000"/><wp:wrapNone/><wp:docPr id="13" name="Foto" descr="Foto flotante"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="Foto"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdImage"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1270000" cy="635000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:effectLst><a:outerShdw blurRad="50800" dist="38100" dir="2700000"><a:srgbClr val="000000"/></a:outerShdw></a:effectLst></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing>`;
+const drawnBody=`<w:p><w:pPr><w:framePr w:dropCap="drop" w:lines="3" w:wrap="around" w:vAnchor="text" w:hAnchor="text"/></w:pPr><w:r><w:rPr><w:position w:val="-9"/><w:sz w:val="107"/></w:rPr><w:t>U</w:t></w:r></w:p>
+${paragraph('n texto con letra capital. '.repeat(12))}
+<w:p><w:r>${inline(11,C,`<c:chart xmlns:c="${C}" r:id="rIdChart"/>`)}</w:r></w:p>
+<w:p><w:r>${inline(12,WPS,`<wps:wsp xmlns:wps="${WPS}"><wps:cNvSpPr/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="2540000" cy="1270000"/></a:xfrm><a:prstGeom prst="cloud"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="9DC3E6"/></a:solidFill></wps:spPr><wps:txbx><w:txbxContent>${paragraph('Dentro de la nube')}</w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp>`)}</w:r></w:p>
+<w:tbl><w:tblPr><w:tblW w:w="4000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid><w:tr>
+<w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/><w:shd w:val="pct25" w:color="auto" w:fill="auto"/></w:tcPr>${paragraph('Gris')}</w:tc>
+<w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/><w:tcBorders><w:tl2br w:val="single" w:sz="4" w:color="FF0000"/></w:tcBorders><w:shd w:val="thinHorzStripe" w:color="auto" w:fill="auto"/></w:tcPr>${paragraph('Rayas')}</w:tc>
+</w:tr></w:tbl><w:p><w:r>${floating}</w:r></w:p>${paragraph('Final del documento dibujado')}`;
+const drawnZip=await JSZip.loadAsync(fixture);
+drawnZip.file('word/document.xml',content.replace(/(<w:body>)[\s\S]*?(<w:sectPr>)/,'$1'+drawnBody+'$2'));
+drawnZip.file('word/_rels/document.xml.rels',(await zip.file('word/_rels/document.xml.rels').async('string')).replace('</Relationships>',`<Relationship Id="rIdChart" Type="${R}/chart" Target="charts/chart1.xml"/></Relationships>`));
+drawnZip.file('word/charts/chart1.xml',`<c:chartSpace xmlns:c="${C}" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><c:chart><c:plotArea><c:layout/><c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:ser><c:idx val="0"/><c:order val="0"/><c:cat><c:strLit><c:ptCount val="2"/><c:pt idx="0"><c:v>Norte</c:v></c:pt><c:pt idx="1"><c:v>Sur</c:v></c:pt></c:strLit></c:cat><c:val><c:numLit><c:ptCount val="2"/><c:pt idx="0"><c:v>3</c:v></c:pt><c:pt idx="1"><c:v>5</c:v></c:pt></c:numLit></c:val></c:ser><c:axId val="1"/><c:axId val="2"/></c:barChart><c:catAx><c:axId val="1"/><c:scaling/><c:axPos val="b"/><c:crossAx val="2"/></c:catAx><c:valAx><c:axId val="2"/><c:scaling/><c:axPos val="l"/><c:crossAx val="1"/></c:valAx></c:plotArea></c:chart></c:chartSpace>`);
+const drawnDoc=await drawnZip.generateAsync({type:'nodebuffer'});
 
 const entry = '<!doctype html><meta charset=utf-8><link href=/viewer.css rel=stylesheet>' +
   '<style>body{margin:0}#app{height:100vh}</style><div id=app></div><script src=/host.mjs type=module></script>';
@@ -83,13 +103,20 @@ pickSavePath:async (name, filters)=>{
   if (globalThis.testSaveDestination) return globalThis.testSaveDestination;
   return filters[0].extensions[0]==='html'?'C:/notas/prueba.html':'C:/notas/'+(fixtureName==='prueba.docx'?'copia.docx':name);
 },
+...(fixtureName.startsWith('nativo') && {wordLayout:async (bytes,prefix)=>{
+  const answer=await fetch('/word',{method:'POST',headers:{prefix},body:bytes});
+  if(!answer.ok) throw Error('motor'); globalThis.layouts=(globalThis.layouts||0)+1; return new Uint8Array(await answer.arrayBuffer());
+}}),
 setStatus:value=>globalThis.report=value,setDirty:value=>globalThis.dirty=value,
 notify:(message,level)=>{globalThis.notice=message;(globalThis.notices??=[]).push(message);if(level==='error')errors.push(message)}
 }).catch(error=>{globalThis.openError=error.message;return null});
 `;
+// Motor nativo: el binario de crates/uv-word hace de anfitrión (UVDOCX_ENGINE indica otra ruta).
+const engine = [process.env.UVDOCX_ENGINE, ...['', '.exe'].map(ext => fileURLToPath(new URL('../../../target/release/uv-word' + ext, import.meta.url)))]
+  .find(path => path && existsSync(path));
 const writes = new Map();
 const available = new Map([
-  ['corto.docx',shortDoc], ['largo.docx',longDoc],
+  ['nativo.docx', fixture], ['nativo-largo.docx', longDoc], ['nativo-dibujos.docx', drawnDoc], ['corto.docx',shortDoc], ['largo.docx',longDoc],
   ['binario.doc', binaryFixture()], ['tabla0.doc', binaryFixture({ tableStream: '0Table' })],
   ['protegido.doc', binaryFixture({ encrypted: true })], ['formato.rtf', rtf], ['disfrazado.doc', rtf],
   ['pagina.doc', html], ['wordml.doc', wordml], ['correo.doc', mhtml], ['cabecera-enganosa.rtf', fixture], ['mismo.docx', rtf],
@@ -117,6 +144,14 @@ const server = createServer(async (req, res) => {
       externalRequests++;
       res.statusCode = 204;
       return res.end();
+    }
+    if (req.url === '/word') {
+      const chunks = [];
+      for await (const data of req) chunks.push(data);
+      const input = join(profile, 'motor.docx'), output = join(profile, 'motor.json');
+      await writeFile(input, Buffer.concat(chunks));
+      execFileSync(engine, [input, output, req.headers.prefix], { windowsHide: true, stdio: 'ignore' });
+      return res.end(await readFile(output));
     }
     if (req.url === '/save') {
       const chunks = [];
@@ -393,6 +428,66 @@ try {
   const exportedSheets=[...writes.get('C:/notas/prueba.html').toString('utf8').matchAll(/data-uvdocx-page="fixed"/g)].length;
   assert.equal(exportedSheets,paged.sheets);
   assert.match(writes.get('C:/notas/prueba.html').toString('utf8'),/@page uvdocx-sheet-0\{size:/);
+
+  if (engine) {
+    await openFixture('nativo.docx', 'Informe de prueba');
+    assert.equal(await run('layouts'), 1);
+    const sheets = await read('.uvdocx-doc-wrapper', 'e.querySelectorAll("section").length');
+    assert.equal(sheets, 2);
+    const nativeSheets = () => read('.uvdocx-doc-wrapper', 'e.querySelectorAll("section.uvw-page").length');
+    assert.equal(await nativeSheets(), 2);
+    assert.match(await read('header', 'e.textContent'), /Cabecera original/);
+    assert.match(await read('footer', 'e.textContent'), /Pie original/);
+    assert.match(await read('article', 'e.textContent'), /Celda original[\s\S]*Otra celda/);
+    await wait(() => read('article img', 'e.complete && e.naturalWidth > 0'), 'imagen con motor nativo');
+    await click('Buscar y reemplazar (Ctrl+F / Ctrl+H)');
+    await dom('.uvdocx-find input[type=search]', "(e.value='Archivo',e.dispatchEvent(new Event('input')))");
+    assert.equal(await dom('.uvdocx-counter', 'e.textContent'), '1 de 1');
+    assert.equal(await run("[...CSS.highlights].some(([name,ranges])=>name.endsWith('-active') && [...ranges].map(String).join()==='Archivo')"), true);
+    await dom('.uvdocx-find input[placeholder="Reemplazar por…"]', "(e.value='Informe',true)");
+    await click('Reemplazar coincidencia');
+    await wait(() => read('article', 'e.textContent.includes("Informe original")'), 'reemplazo con motor nativo');
+    assert.equal(await nativeSheets(), 2);
+    await click('Cerrar búsqueda (Esc)');
+    assert.equal(await read('article p', `(()=>{const s=getSelection();s.selectAllChildren(e);const t=s.toString().trim();s.removeAllRanges();return t||e.textContent.trim();})()`), 'Informe de prueba');
+    writes.delete('C:/notas/prueba.html');
+    await click('Exportar HTML');
+    await wait(() => writes.has('C:/notas/prueba.html'), 'exportación con motor nativo');
+    const native = writes.get('C:/notas/prueba.html').toString('utf8');
+    assert.match(native, /uvw-page/);
+    assert.match(native.replace(/<[^>]+>/g, ''), /Informe original/);
+    assert.match(native, /@page/);
+
+    await openFixture('nativo-largo.docx', 'Fin de tabla y documento');
+    const last = await read('.uvdocx-doc-wrapper', 'e.querySelectorAll("section").length');
+    assert.ok(last >= 2);
+    assert.equal(await nativeSheets(), last);
+    await click('Mostrar u ocultar índice');
+    await click('Ir a Fin de tabla y documento');
+    await wait(() => run(`report.center==='Página ${last} de ${last}'`), 'índice con motor nativo');
+    await click('Buscar y reemplazar (Ctrl+F / Ctrl+H)');
+    await dom('.uvdocx-find input[type=search]', "(e.value='Última celda para búsqueda',e.dispatchEvent(new Event('input')))");
+    assert.equal(await dom('.uvdocx-counter', 'e.textContent'), '1 de 1');
+    assert.equal(await run("[...CSS.highlights].some(([name,ranges])=>name.endsWith('-active') && ranges.size===1)"), true);
+
+    await openFixture('nativo-dibujos.docx', 'Final del documento dibujado');
+    const sheet = code => read('.uvdocx-doc-wrapper', code);
+    assert.equal(await sheet('e.querySelectorAll(".uvw-d").length'), 3);
+    assert.ok(await sheet('[...e.querySelectorAll(".uvw-d")].some(d => d.querySelector("img,image") && d.getAttribute("aria-label") === "Foto flotante")'), 'la foto flotante conserva su efecto y su descripción');
+    assert.match(await sheet('e.querySelector(".uvw-d .uvppt-chart").textContent'), /Norte[\s\S]*Sur/);
+    assert.ok(await sheet('e.querySelectorAll(".uvw-d")[1].querySelector("path[d*=C]") !== null'), 'la nube conserva su contorno');
+    assert.match(await sheet('e.textContent'), /Dentro de la nube/);
+    assert.ok(await sheet('[...e.querySelectorAll("b")].some(b => b.textContent === "U" && parseFloat(b.style.fontSize) > 45)'), 'letra capital');
+    assert.ok(await sheet('e.querySelector(\'rect[fill="#bfbfbf"]\') !== null && e.querySelector("pattern") !== null && e.querySelector(\'path[stroke="#ff0000"]\') !== null'), 'tramas y diagonal');
+    // Ni los colores reservados ni las imágenes vacías llegan a la hoja.
+    assert.equal(await sheet('e.querySelectorAll(\'[fill^="#fe"],[fill^="#02"],img[data-m]\').length'), 0);
+    writes.delete('C:/notas/prueba.html');
+    await click('Exportar HTML');
+    await wait(() => writes.has('C:/notas/prueba.html'), 'exportación con dibujos');
+    assert.doesNotMatch(writes.get('C:/notas/prueba.html').toString('utf8'), /<p\b(?:(?!<\/p>)[\s\S])*<div/, 'un párrafo no puede contener bloques');
+    assert.deepEqual(await run('errors'), []);
+    console.log('Edge OK: páginas, búsqueda, reemplazo, índice, dibujos y exportación con el motor de Word nativo.');
+  } else console.log('Sin motor nativo (cargo build --release -p uv-word): se omite su prueba.');
 
   if(process.env.UVDOCX_FIDELITY_DOC){
     await send('Page.navigate',{url:url+'/?file=privado.doc'});

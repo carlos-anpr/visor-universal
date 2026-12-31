@@ -66,7 +66,12 @@ export async function printSlides(deck: Presentation) {
   };
   window.addEventListener('afterprint',clean,{once:true});
   try {
-    await Promise.all([...root.querySelectorAll('img')].map(img => img.decode().catch(() => undefined)));
+    const sources = new Set([...root.querySelectorAll('image, img')].map(node => node.getAttribute('href') ?? node.getAttribute('src') ?? ''));
+    await Promise.all([...sources].filter(Boolean).map(source => {
+      const image = new Image();
+      image.src = source;
+      return image.decode().catch(() => undefined);
+    }));
     document.body.classList.add('uvppt-printing');
     window.print();
   } catch (error) {

@@ -43,14 +43,14 @@ export async function invoke<T>(command: string, args?: Record<string, unknown>)
 }
 
 /** Invoca un comando enviando `body` como bytes en crudo (sin pasar por JSON). */
-export async function invokeBytes<T>(command: string, body: Uint8Array): Promise<T> {
+export async function invokeBytes<T>(command: string, body: Uint8Array, headers?: Record<string, string>): Promise<T> {
   const api = window.__TAURI__?.core?.invoke as
-    | ((command: string, args?: unknown) => Promise<T>)
+    | ((command: string, args?: unknown, options?: unknown) => Promise<T>)
     | undefined;
   if (typeof api !== 'function') {
     throw new Error('La API de escritorio de Tauri no está disponible.');
   }
-  return api(command, body);
+  return headers ? api(command, body, { headers }) : api(command, body);
 }
 
 /** Escucha un evento nativo de Tauri y entrega directamente su payload. */

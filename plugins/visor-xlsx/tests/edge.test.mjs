@@ -46,7 +46,7 @@ test('bundle offline en Edge bajo CSP, edición, exportación y virtualización 
     assert.doesNotMatch(bytes.toString('utf8'), /\bnew Function\b|\beval\s*\(/);
     files.set('/chunks/' + name, ['text/javascript', bytes]);
   }
-  assert.ok(files.get('/viewer.js')[1].length < 450_000);
+  assert.ok(files.get('/viewer.js')[1].length < 560_000);
   const requests = [];
   const server = createServer((req, res) => {
     const path = new URL(req.url, 'http://127.0.0.1').pathname;
@@ -55,7 +55,7 @@ test('bundle offline en Edge bajo CSP, edición, exportación y virtualización 
     if (!file) { res.writeHead(404).end(); return; }
     res.writeHead(200, {
       'Content-Type': file[0],
-      'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'",
+      'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src data:",
     }).end(file[1]);
   });
   server.listen(0, '127.0.0.1');
@@ -255,6 +255,22 @@ test('bundle offline en Edge bajo CSP, edición, exportación y virtualización 
     const frozen = await cell('A1').boundingBox();
     const viewportBounds = await viewport.boundingBox();
     assert.ok(Math.abs(frozen.x - viewportBounds.x - 50) <= 1 && Math.abs(frozen.y - viewportBounds.y - 29) <= 1);
+    // Las fija el navegador: ya están en su sitio antes de que el visor atienda el evento de desplazamiento.
+    const drift = await viewport.evaluate(element => {
+      const nodes = [...element.querySelectorAll('.uvxls-pin-x, .uvxls-pin-y')].filter(node => !node.matches('.uvxls-fill-handle'));
+      const read = () => nodes.map(node => node.getBoundingClientRect());
+      const before = read(), dx = 90, dy = 340;
+      element.scrollTop -= dy; element.scrollLeft -= dx;
+      const after = read();
+      element.scrollTop += dy; element.scrollLeft += dx;
+      const wrong = nodes.filter((node, i) => {
+        const x = node.classList.contains('uvxls-pin-x') ? 0 : dx, y = node.classList.contains('uvxls-pin-y') ? 0 : dy;
+        return Math.abs(after[i].x - before[i].x - x) > 1 || Math.abs(after[i].y - before[i].y - y) > 1;
+      }).map(node => node.className + ' ' + node.textContent);
+      return { wrong, headers: nodes.filter(node => node.matches('.uvxls-header')).length, cells: nodes.filter(node => node.matches('.uvxls-cell')).length };
+    });
+    assert.deepEqual(drift.wrong, []);
+    assert.ok(drift.headers > 20 && drift.cells > 20);
     const scroll = await viewport.evaluate(async element => {
       const frames = [];
       let previous = await new Promise(resolve => requestAnimationFrame(resolve));

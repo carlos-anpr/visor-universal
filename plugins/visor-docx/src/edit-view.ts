@@ -1,3 +1,4 @@
+import { chain } from './page-split';
 import type JSZip from 'jszip';
 import { child, containing, paragraphs, parseXml, val, WORD, wordBody, wordElements, WordStyles } from './ooxml-editor';
 import { element } from './dom';
@@ -201,16 +202,17 @@ export function renderEdit(doc: Document, styles: WordStyles, media: Map<string,
 }
 
 export function textRange(root: HTMLElement, from: number, to: number) {
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    acceptNode: node => {
-      const parent = node.parentElement;
-      return parent?.closest('p') !== root || parent?.closest('[contenteditable="false"],[aria-hidden="true"],svg') ?
-        NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
-    },
-  });
   const result = document.createRange();
   let offset = 0;
   let start = false;
+  for (const part of chain(root)) {
+  const walker = document.createTreeWalker(part, NodeFilter.SHOW_TEXT, {
+    acceptNode: node => {
+      const parent = node.parentElement;
+      return parent?.closest('p') !== part || parent?.closest('[contenteditable="false"],[aria-hidden="true"],svg') ?
+        NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+    },
+  });
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const length = node.textContent?.length ?? 0;
     if (!start && from <= offset + length) {
@@ -222,6 +224,7 @@ export function textRange(root: HTMLElement, from: number, to: number) {
       return start ? result : undefined;
     }
     offset += length;
+  }
   }
   if (!offset && from === 0 && to === 0) {
     result.selectNodeContents(root);

@@ -3,7 +3,7 @@ import createPlugin from '/dist/viewer.js';
 const files = new Map();
 const packageName = new URL(location.href).searchParams.get('file') ?? 'muestra.pptx';
 const extension = packageName.split('.').pop();
-const source = new Uint8Array(await (await fetch('/fixture.'+extension)).arrayBuffer());
+const source = new Uint8Array(await (await fetch('/'+(new URL(location.href).searchParams.get('deck') ?? 'fixture.'+extension))).arrayBuffer());
 let instance;
 let current = source;
 let fileName = packageName;

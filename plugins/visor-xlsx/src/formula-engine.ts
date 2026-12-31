@@ -20,7 +20,10 @@ const aliases: Record<string, string> = {
   COINCIDIR: 'MATCH', REDONDEAR: 'ROUND', ENTERO: 'INT', RESIDUO: 'MOD', POTENCIA: 'POWER',
   RAIZ: 'SQRT', CONCATENAR: 'CONCATENATE', LARGO: 'LEN', MAYUSC: 'UPPER', MINUSC: 'LOWER',
   ESPACIOS: 'TRIM', IZQUIERDA: 'LEFT', DERECHA: 'RIGHT', EXTRAE: 'MID', HOY: 'TODAY',
-  AHORA: 'NOW', AÑO: 'YEAR', MES: 'MONTH', DIA: 'DAY',
+  AHORA: 'NOW', AÑO: 'YEAR', MES: 'MONTH', DIA: 'DAY', DIASEM: 'WEEKDAY', FECHA: 'DATE', 'FECHA.MES': 'EDATE', 'FIN.MES': 'EOMONTH',
+  HORA: 'HOUR', MINUTO: 'MINUTE', SEGUNDO: 'SECOND', 'ES.PAR': 'ISEVEN', 'ES.IMPAR': 'ISODD', FILA: 'ROW', COLUMNA: 'COLUMN', FILAS: 'ROWS', COLUMNAS: 'COLUMNS',
+  'SI.ND': 'IFNA', XO: 'XOR', IGUAL: 'EXACT', ENCONTRAR: 'FIND', SIGNO: 'SIGN', 'REDONDEAR.MAS': 'ROUNDUP', 'REDONDEAR.MENOS': 'ROUNDDOWN',
+  'CONTAR.SI.CONJUNTO': 'COUNTIFS', 'SUMAR.SI.CONJUNTO': 'SUMIFS', 'PROMEDIO.SI.CONJUNTO': 'AVERAGEIFS', 'K.ESIMO.MAYOR': 'LARGE', 'K.ESIMO.MENOR': 'SMALL', MEDIANA: 'MEDIAN',
 };
 const canonical = (name: string) => {
   const upper = name.toUpperCase().replace(/^_XLFN\./, '').normalize('NFD')
@@ -139,12 +142,12 @@ const dayMs = 86_400_000;
 const epoch = Date.UTC(1899, 11, 30);
 export function serialDate(value: number): Date { return new Date(epoch + (value < 60 ? value + 1 : value) * dayMs); }
 export function dateSerial(value: Date): number {
-  const serial = (value.getTime() - epoch) / dayMs;
-  return serial < 61 ? serial - 1 : serial;
+  return (value.getTime() - epoch) / dayMs;
 }
 const scalarText = (value: Scalar): string => value instanceof Date ? String(dateSerial(value))
   : typeof value === 'boolean' ? value ? 'TRUE' : 'FALSE' : String(value ?? '');
 const isNumeric = (value: Scalar) => typeof value === 'number' || value instanceof Date;
+const isErrorString = (value: Scalar) => typeof value === 'string' && /^#(?:REF!|CIRC!|DIV\/0!|VALUE!|N\/A|NAME\?|NUM!|NULL!)$/i.test(value);
 function number(value: Scalar): number {
   if (value instanceof Date) return dateSerial(value);
   const result = Number(value);
@@ -212,7 +215,7 @@ function* cells(value: Value): Generator<Scalar> {
     for (let col = 0; col < range.width; col++) yield range.at(row, col);
   }
 }
-type SourceCell = { value: Scalar; formula?: string; error?: string; fallback?: boolean };
+type SourceCell = { value: Scalar; formula?: string; error?: string; fallback?: boolean; cached?: boolean };
 export interface FormulaSource {
   sheet(name: string): string | undefined;
   cell(sheet: string, row: number, col: number): SourceCell;
@@ -238,6 +241,11 @@ export class FormulaEngine {
       if (source.error) throw new Fault(source.error);
       return source.value;
     }
+    // Libro sin tocar: vale lo que calculó Excel al guardarlo.
+    if (source.cached) {
+      if (isErrorString(source.value)) throw new Fault(String(source.value).toUpperCase());
+      return source.value;
+    }
     const key = sheet + '!' + address({ row, col });
     if (this.cache.has(key)) {
       const cached = this.cache.get(key)!;
@@ -255,7 +263,7 @@ export class FormulaEngine {
       }
       const expression = this.parsed.get(source.formula)!;
       if (expression instanceof Fault) throw expression;
-      const result = single(this.evaluate(expression, sheet));
+      const result = single(this.evaluate(expression, sheet, row, col));
       this.cache.set(key, result);
       return result;
     } catch (error) {
@@ -268,8 +276,8 @@ export class FormulaEngine {
       throw fault;
     } finally { this.visiting.delete(key); }
   }
-  private evaluate(expr: Expr, sheet: string): Value {
-    const evaluate = (value: Expr) => this.evaluate(value, sheet);
+  private evaluate(expr: Expr, sheet: string, row: number, col: number): Value {
+    const evaluate = (value: Expr) => this.evaluate(value, sheet, row, col);
     switch (expr.kind) {
       case 'value':
         if (expr.value instanceof Fault) throw expr.value;
@@ -302,16 +310,43 @@ export class FormulaEngine {
           default: return numericResult(x ** y);
         }
       }
-      case 'call': return this.call(expr, evaluate);
+      case 'call': return this.call(expr, evaluate, row, col);
     }
   }
 
-  private call(expr: Extract<Expr, { kind: 'call' }>, evaluate: (node: Expr) => Value): Value {
+  private call(expr: Extract<Expr, { kind: 'call' }>, evaluate: (node: Expr) => Value, row = 1, col = 1): Value {
     const { name, args } = expr;
     const get = (i: number, fallback: Value = null) => args[i] ? evaluate(args[i]) : fallback;
     const v = (i: number, fallback: Scalar = null) => single(get(i, fallback));
     const n = (i: number, fallback = 0) => number(v(i, fallback));
     const str = (i: number) => scalarText(v(i));
+    if (name === 'ROW' || name === 'COLUMN') {
+      const target = args[0]?.kind === 'ref' ? args[0].first : undefined;
+      return name === 'ROW' ? target?.row ?? row : target?.col ?? col;
+    }
+    if (name === 'ISERROR' || name === 'ISERR' || name === 'ISNA') {
+      try {
+        const value = v(0);
+        if (name === 'ISNA') return typeof value === 'string' && isErrorString(value) && value.toUpperCase() === '#N/A';
+        return isErrorString(value);
+      } catch (error) {
+        if (!(error instanceof Fault) || error.message === '#CIRC!') throw error;
+        if (name === 'ISNA') return error.message === '#N/A';
+        return true;
+      }
+    }
+    if (name === 'ISBLANK') return v(0) === null || v(0) === '';
+    if (name === 'ISNUMBER') return isNumeric(v(0));
+    if (name === 'ISTEXT') return typeof v(0) === 'string' && !isErrorString(v(0));
+    if (name === 'ISLOGICAL') return typeof v(0) === 'boolean';
+    if (name === 'SEARCH') {
+      const needle = scalarText(v(0)).toLocaleLowerCase('es');
+      const haystack = scalarText(v(1)).toLocaleLowerCase('es');
+      const start = args[2] ? Math.max(0, Math.trunc(n(2)) - 1) : 0;
+      const found = haystack.indexOf(needle, start);
+      if (found < 0) throw new Fault('#VALUE!');
+      return found + 1;
+    }
     if (name === 'IF') return truth(v(0)) ? get(1, true) : get(2, false);
     if (name === 'IFERROR') {
       try { return single(get(0)); }
@@ -434,9 +469,78 @@ export class FormulaEngine {
       case 'YEAR':
       case 'MONTH':
       case 'DAY': {
-        const value = v(0);
-        const date = value instanceof Date ? value : serialDate(number(value));
+        const date = serialDate(n(0));
         return numericResult(name === 'YEAR' ? date.getUTCFullYear() : name === 'MONTH' ? date.getUTCMonth() + 1 : date.getUTCDate());
+      }
+      case 'WEEKDAY': {
+        const day = Math.floor(n(0)), kind = Math.trunc(n(1, 1)), sunday = (((day - 1) % 7) + 7) % 7; // 0 = domingo
+        if (kind === 1) return sunday + 1;
+        if (kind === 2) return (sunday + 6) % 7 + 1;
+        if (kind === 3) return (sunday + 6) % 7;
+        if (kind >= 11 && kind <= 17) return (sunday - (kind - 10) % 7 + 7) % 7 + 1;
+        throw new Fault('#NUM!');
+      }
+      case 'DATE': {
+        const year = Math.trunc(n(0));
+        return numericResult((Date.UTC(year < 1900 ? year + 1900 : year, Math.trunc(n(1)) - 1, Math.trunc(n(2))) - epoch) / dayMs);
+      }
+      case 'EDATE':
+      case 'EOMONTH': {
+        const base = serialDate(Math.floor(n(0))), months = base.getUTCMonth() + Math.trunc(n(1));
+        const last = new Date(Date.UTC(base.getUTCFullYear(), months + 1, 0));
+        const day = name === 'EOMONTH' ? last.getUTCDate() : Math.min(base.getUTCDate(), last.getUTCDate());
+        return numericResult((Date.UTC(last.getUTCFullYear(), last.getUTCMonth(), day) - epoch) / dayMs);
+      }
+      case 'HOUR': case 'MINUTE': case 'SECOND': {
+        const seconds = Math.round((((n(0) % 1) + 1) % 1) * 86400) % 86400;
+        return name === 'HOUR' ? Math.floor(seconds / 3600) : name === 'MINUTE' ? Math.floor(seconds / 60) % 60 : seconds % 60;
+      }
+      case 'ISEVEN': case 'ISODD': return (Math.abs(Math.trunc(n(0))) % 2 === 0) === (name === 'ISEVEN');
+      case 'ROWS': return asMatrix(get(0)).height;
+      case 'COLUMNS': return asMatrix(get(0)).width;
+      case 'IFNA': {
+        try { return single(get(0)); }
+        catch (error) { if (error instanceof Fault && error.message === '#N/A') return get(1); throw error; }
+      }
+      case 'XOR': {
+        let odd = false;
+        for (const arg of args) for (const value of cells(evaluate(arg))) if (value !== null && truth(value)) odd = !odd;
+        return odd;
+      }
+      case 'EXACT': return str(0) === str(1);
+      case 'FIND': {
+        const found = str(1).indexOf(str(0), Math.max(0, Math.trunc(n(2, 1)) - 1));
+        if (found < 0) throw new Fault('#VALUE!');
+        return found + 1;
+      }
+      case 'SIGN': return Math.sign(n(0));
+      case 'ROUNDUP': case 'ROUNDDOWN': {
+        const x = n(0), factor = 10 ** Math.trunc(n(1)), scaled = Number((Math.abs(x) * factor).toPrecision(15));
+        return numericResult(Math.sign(x) * (name === 'ROUNDUP' ? Math.ceil(scaled) : Math.floor(scaled)) / factor);
+      }
+      case 'COUNTIFS': case 'SUMIFS': case 'AVERAGEIFS': {
+        const offset = name === 'COUNTIFS' ? 0 : 1;
+        const tests: { range: Matrix; accepts: (cell: Scalar) => boolean }[] = [];
+        for (let i = offset; i + 1 < args.length; i += 2) tests.push({ range: asMatrix(get(i)), accepts: criterion(v(i + 1)) });
+        const output = offset ? asMatrix(get(0)) : tests[0]?.range;
+        if (!output || tests.some(({ range }) => range.width !== output.width || range.height !== output.height)) throw new Fault('#VALUE!');
+        let sum = 0, count = 0;
+        for (let y = 0; y < output.height; y++) for (let x = 0; x < output.width; x++) {
+          if (!tests.every(({ range, accepts }) => accepts(range.at(y, x)))) continue;
+          const value = offset ? output.at(y, x) : 1;
+          if (isNumeric(value)) { sum += number(value); count++; }
+        }
+        return name === 'COUNTIFS' ? count : name === 'SUMIFS' ? numericResult(sum) : average(sum, count);
+      }
+      case 'LARGE': case 'SMALL': case 'MEDIAN': {
+        const values: number[] = [];
+        for (const arg of name === 'MEDIAN' ? args : args.slice(0, 1)) for (const value of cells(evaluate(arg))) if (isNumeric(value)) values.push(number(value));
+        values.sort((a, b) => name === 'LARGE' ? b - a : a - b);
+        if (!values.length) throw new Fault('#NUM!');
+        if (name === 'MEDIAN') { const half = values.length >> 1; return values.length % 2 ? values[half] : (values[half - 1] + values[half]) / 2; }
+        const position = Math.ceil(n(1)) - 1;
+        if (position < 0 || position >= values.length) throw new Fault('#NUM!');
+        return values[position];
       }
       default: throw new Unsupported('#NAME?');
     }

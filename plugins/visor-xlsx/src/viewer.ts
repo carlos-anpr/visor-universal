@@ -7,6 +7,7 @@ import type { Scalar } from './formula-engine.ts';
 import type { ChartPanel } from './charts.ts';
 import type { DashboardView } from './dashboard.ts';
 import { Grid } from './grid.ts';
+import { loadEmbeddedDrawings } from './embedded-drawings.ts';
 import { categoryColors, colorGroups, fill, pastels, vivid, zebra } from './group-coloring.ts';
 import type { Coloring, Rule } from './group-coloring.ts';
 import { autoFormula, borders, cellLimit, copyText, decimals, each, fillRange, filterRows, filterValues, pasteText } from './operations.ts';
@@ -39,6 +40,7 @@ export async function createPlugin(container: HTMLElement, host: Host) {
   const model = await Spreadsheet.open(await host.readFile(), extension).catch((cause: unknown) => {
     throw new Error('No se pudo abrir la hoja de cálculo ' + host.fileName + '.', { cause });
   });
+  const drawings = await loadEmbeddedDrawings(model.sourceBytes).catch(() => undefined);
   const state = restore(path);
   let zoom = state.zoom;
   let sheets = model.book.worksheets;
@@ -122,7 +124,7 @@ export async function createPlugin(container: HTMLElement, host: Host) {
     context: cellMenu,
     filter: filterMenu,
     zoom: delta => setZoom(zoom + delta),
-  });
+  }, drawings);
 
   function group(label: string) {
     const node = element('div', 'toolbar-group');

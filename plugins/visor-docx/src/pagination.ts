@@ -1,3 +1,5 @@
+import { splitParagraph, splitRow } from './page-split';
+
 const pageSelector = 'section.uvdocx-doc';
 
 interface TableChunk { first: HTMLTableRowElement; rows: HTMLTableRowElement[] }
@@ -28,7 +30,7 @@ const usedHeight = (element: HTMLElement) => {
 };
 
 /** Move the original nodes so that ranges for headings and search remain valid. */
-export function paginateSections(root: HTMLElement) {
+export function paginateSections(root: HTMLElement, slack = 1) {
   for (const source of [...root.querySelectorAll<HTMLElement>(pageSelector)]) {
     // Only the pages emitted by docx-preview are fed back into the paginator.
     if (source.parentElement?.className !== 'uvdocx-doc-wrapper') continue;
@@ -72,22 +74,29 @@ export function paginateSections(root: HTMLElement) {
       placed = 0;
       attachArticle(model);
     }
-    function fits(last: Node) {
-      const bounds = page.getBoundingClientRect();
-      const style = getComputedStyle(page);
-      const bottom = bounds.top + height - px(style.paddingBottom);
+    function limit() {
       const reserve = page.querySelector<HTMLElement>(':scope > footer');
+      return page.getBoundingClientRect().top + height - px(getComputedStyle(page).paddingBottom) - (reserve ? usedHeight(reserve) : 0) + slack;
+    }
+    function fits(last: Node) {
       const end = last instanceof HTMLElement
-        ? Math.max(last.getBoundingClientRect().bottom + Math.max(0, px(getComputedStyle(last).marginBottom)), article.getBoundingClientRect().bottom)
+        ? last.getBoundingClientRect().bottom
         : article.getBoundingClientRect().bottom;
-      return end <= bottom - (reserve ? usedHeight(reserve) : 0) + 1;
+      return end <= limit();
     }
     function addBlock(block: Node, model: HTMLElement) {
       article.append(block);
+      if (!fits(block) && block instanceof HTMLElement && block.tagName === 'P') {
+        const rest = splitParagraph(block, limit());
+        if (rest) { nextPage(model); addBlock(rest, model); return; }
+      }
       if (!fits(block) && placed) {
-        block.parentNode?.removeChild(block);
+        // «Conservar con el siguiente»: los títulos acompañan al párrafo que encabezan.
+        const moving = [block];
+        for (let prior = article.lastElementChild?.previousElementSibling; prior instanceof HTMLElement && prior.dataset.uvKeep && prior.previousElementSibling; prior = prior.previousElementSibling) moving.unshift(prior);
+        for (const node of moving) node.parentNode?.removeChild(node);
         nextPage(model);
-        article.append(block);
+        article.append(...moving);
       }
       if (!fits(block)) oversized = true;
       if (block.nodeType === Node.ELEMENT_NODE || block.textContent?.trim()) placed++;
@@ -96,7 +105,7 @@ export function paginateSections(root: HTMLElement) {
       article.append(table);
       if (fits(table)) { placed++; return; }
       const chunks = tableChunks(table);
-      if (chunks.length < 2) {
+      if (chunks.length < 2 && chunks[0]?.rows.length !== 1) {
         table.remove();
         addBlock(table, model);
         return;
@@ -137,9 +146,18 @@ export function paginateSections(root: HTMLElement) {
         }
         target.append(...chunk.rows);
       }
-      for (const chunk of chunks) {
+      for (let index = 0; index < chunks.length; index++) {
+        const chunk = chunks[index];
         if (!fragment.parentElement) article.append(fragment);
         put(chunk);
+        // Word parte las filas altas entre páginas.
+        const divide = () => {
+          const rest = !fits(fragment) && chunk.rows.length === 1 ? splitRow(chunk.first, limit()) : undefined;
+          if (!rest) return;
+          parents.set(rest, parents.get(chunk.first)!);
+          chunks.splice(index + 1, 0, { first: rest, rows: [rest] });
+        };
+        divide();
         if (!fits(fragment) && (placed || rowsOnFragment)) {
           chunk.rows.forEach(row => row.remove());
           if (!rowsOnFragment) fragment.remove();
@@ -149,6 +167,7 @@ export function paginateSections(root: HTMLElement) {
           containers.clear();
           article.append(fragment);
           put(chunk);
+          divide();
         }
         if (!fits(fragment)) oversized = true;
         rowsOnFragment += chunk.rows.length;

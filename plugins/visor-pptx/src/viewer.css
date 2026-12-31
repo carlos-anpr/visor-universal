@@ -184,7 +184,10 @@
   transform-origin: 0 0;
   background: #fff;
   color: #000;
-  font: 18pt/1.15 Arial, "Liberation Sans", "DejaVu Sans", sans-serif;
+  font: 18pt/1.2 Calibri, Arial, sans-serif;
+  font-kerning: normal;
+  font-variant-ligatures: none;
+  text-rendering: geometricPrecision;
   text-align: start;
 }
 .uvppt-canvas * { box-sizing: border-box; }
@@ -192,14 +195,17 @@
 .uvppt-drawing { inset: 0 auto auto 0; overflow: visible; pointer-events: none; }
 .uvppt-group { inset: 0; transform-origin: 0 0; pointer-events: none; }
 .uvppt-group .uvppt-shape { pointer-events: auto; }
-.uvppt-textbox { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
+.uvppt-textbox { position: absolute; inset: 0; display: flex; flex-direction: column; white-space: pre-wrap; overflow-wrap: anywhere; }
 .uvppt-paragraph { min-width: 0; flex: none; margin: 0; }
-.uvppt-bullet { user-select: none; }
-.uvppt-image { position: absolute; inset: 0; overflow: hidden; }
-.uvppt-image img { position: absolute; max-width: none; max-height: none; object-fit: fill; }
-.uvppt-table { position: absolute; inset: 0; display: grid; }
+.uvppt-bullet { display: inline-block; text-indent: 0; user-select: none; }
+.uvppt-bullet img { vertical-align: middle; }
+.uvppt-chart { position: absolute; inset: 0; }
+.uvppt-table { position: absolute; inset: 0 auto auto 0; display: grid; }
 .uvppt-table-row { display: contents; }
-.uvppt-cell { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+.uvppt-cell { position: relative; display: flex; min-width: 0; min-height: 0; }
+.uvppt-cell > .uvppt-textbox { position: relative; inset: auto; flex: 1; min-width: 0; }
+.uvppt-cell-fill { position: absolute; pointer-events: none; }
+.uvppt-cell-edge { position: absolute; z-index: 1; pointer-events: none; }
 .uvppt-match { outline: 3px solid #e2a400; outline-offset: -3px; }
 .uvppt-editable-shape:hover, .uvppt-selected, .uvppt-editing-active { outline: 1px solid #365bfa; outline-offset: 0; }
 .uvppt-textbox[contenteditable] { cursor: text; }
@@ -277,4 +283,20 @@ body.uvppt-printing > .uvppt-print { display: block; position: absolute; left: -
   body.uvppt-printing > .uvppt-print { position: static; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .uvppt-print-page { display: grid; place-items: center; height: 190mm; page: uvppt-slide; break-after: page; break-inside: avoid; }
   .uvppt-print-page:last-child { break-after: auto; }
+}
+
+.uvppt-symbol {
+  font-style: inherit;
+}
+
+.uvppt-diagram-box {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 2px;
+  border-radius: 4px;
+  text-align: center;
+  line-height: 1.15;
 }

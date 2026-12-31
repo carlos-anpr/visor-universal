@@ -4,9 +4,11 @@ import { exportHtml, printSlides } from './output';
 import { addPicture, addTextBox, insertSlide, writeText } from './pptx-edit';
 import { disposeImages, hidden, imageType, parsePresentation, shapeTree, textOf, type Presentation, type Slide } from './pptx-parser';
 import { savePresentation } from './pptx-saver';
+import { wheelPager } from './wheel-pager';
 import { presentationControls, Presenter, type ShowSettings } from './presenter';
-import { html, positionOf, renderSlide, transformOf } from './slide-renderer';
+import { html, place, positionOf, renderSlide, scaleOf, transformOf } from './slide-renderer';
 import { restoreSelection, type TextFormat } from './rich-text';
+import { loadOfficeFonts } from './office-fonts';
 import { TextEditor } from './text-editor';
 import { History, readState, writeState } from './workspace';
 import { attr, child, descendants, element } from './xml';
@@ -141,10 +143,25 @@ class Viewer implements PluginInstance {
     this.stage.append(this.stageInner);
     this.stage.tabIndex = 0;
     this.stage.setAttribute('aria-label','Diapositiva actual');
+    const pager = wheelPager();
+    let scrolled = 0;
+    this.stage.addEventListener('scroll',() => { scrolled = performance.now(); });
     this.stage.addEventListener('wheel',event => {
-      if (!event.ctrlKey && !event.metaKey) return;
+      if (event.ctrlKey || event.metaKey) {
+        event.preventDefault();
+        this.changeZoom(event.deltaY < 0 ? 1 : -1);
+        return;
+      }
+      if (event.shiftKey || this.saving) return;
+      // Con zoom, la rueda recorre primero la diapositiva; al llegar al borde y volver a girar, pasa a la siguiente.
+      const down = event.deltaY > 0, room = this.stage.scrollHeight-this.stage.clientHeight, top = this.stage.scrollTop;
+      if (room > 1 && (down ? top < room-1 : top > 1)) return;
       event.preventDefault();
-      this.changeZoom(event.deltaY < 0 ? 1 : -1);
+      const step = pager(event), next = this.active+step;
+      if (!step || next < 0 || next >= this.deck.slides.length || room > 1 && performance.now()-scrolled < 250) return;
+      this.go(next);
+      this.stage.scrollTop = down ? 0 : this.stage.scrollHeight;
+      scrolled = 0;
     },{passive:false});
     this.stage.addEventListener('pointerdown',event => {
       if (this.editing && event.target instanceof Element && !event.target.closest('.uvppt-shape')) this.deselect();
@@ -516,19 +533,18 @@ class Viewer implements PluginInstance {
       const computed = getComputedStyle(parent).transform;
       if (computed !== 'none') matrix = new DOMMatrix(computed).multiply(matrix);
     }
-    const inverse = matrix.inverse();
+    const inverse = matrix.inverse(), scale = scaleOf(dom);
     const origin = positionOf(shape,dom);
     const point = (pointer: PointerEvent) => {
       const dx = pointer.clientX-event.clientX, dy = pointer.clientY-event.clientY;
-      return {x:Math.round(origin.x+(inverse.a*dx+inverse.c*dy)*9525),
-        y:Math.round(origin.y+(inverse.b*dx+inverse.d*dy)*9525)};
+      return {x:Math.round(origin.x+(inverse.a*dx+inverse.c*dy)/scale.x*9525),
+        y:Math.round(origin.y+(inverse.b*dx+inverse.d*dy)/scale.y*9525)};
     };
     const signal = new AbortController();
     handle.setPointerCapture(event.pointerId);
     handle.addEventListener('pointermove',pointer => {
       const pos = point(pointer);
-      dom.style.left = pos.x/9525+'px';
-      dom.style.top = pos.y/9525+'px';
+      place(dom,pos.x,pos.y);
     },{signal:signal.signal});
     handle.addEventListener('pointerup',pointer => {
       signal.abort();
@@ -537,8 +553,7 @@ class Viewer implements PluginInstance {
     },{once:true,signal:signal.signal});
     handle.addEventListener('lostpointercapture',() => {
       signal.abort();
-      dom.style.left = origin.x/9525+'px';
-      dom.style.top = origin.y/9525+'px';
+      place(dom,origin.x,origin.y);
     },{once:true,signal:signal.signal});
   }
 
@@ -561,8 +576,7 @@ class Viewer implements PluginInstance {
       });
       offset.after(extent);
     }
-    dom.style.left = x/9525+'px';
-    dom.style.top = y/9525+'px';
+    place(dom,x,y);
     this.slide.modified = true;
     this.changed(before);
   }
@@ -961,6 +975,7 @@ class Viewer implements PluginInstance {
 
 export async function createPlugin(container: HTMLElement,host: PluginHostContext): Promise<PluginInstance> {
   const deck = await parsePresentation(await host.readFile());
+  await loadOfficeFonts(host,deck);
   try { return new Viewer(container,host,deck); }
   catch (error) { disposeImages(deck); throw error; }
 }

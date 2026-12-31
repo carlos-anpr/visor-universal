@@ -9,6 +9,7 @@ export interface PluginHostContext {
   readonly fileName: string;
   readonly theme: Theme;
   readFile(path?: string): Promise<Uint8Array>;
+  wordLayout?(bytes: Uint8Array, prefix: string): Promise<Uint8Array>;
   saveFile(bytes: Uint8Array, targetPath?: string): Promise<string>;
   pickFile(filters?: Filter[]): Promise<string | null>;
   pickSavePath(defaultName?: string, filters?: Filter[]): Promise<string | null>;

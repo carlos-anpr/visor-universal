@@ -29,6 +29,7 @@ type Spot = { index: number; from: number; to: number };
 type Revision = { xml: string; spot?: Spot };
 
 export async function createPlugin(container: HTMLElement, host: PluginHostContext): Promise<PluginInstance> {
+  const wordLayout = host.wordLayout?.bind(host);
   const source = await prepareWord(await host.readFile());
   let original = source.bytes;
   const opened = await readDocx(original);
@@ -314,7 +315,7 @@ export async function createPlugin(container: HTMLElement, host: PluginHostConte
     const stamp = ++generation;
     const xml = currentXml;
     try {
-      const result = await renderReading(original, doc, bookmarkPrefix, hitName);
+      const result = await renderReading(original, doc, bookmarkPrefix, hitName, wordLayout);
       if (destroyed || editing || stamp !== generation) return;
       canvas.replaceChildren(result.styles, result.page);
       readNodes = result.nodes;
@@ -730,7 +731,7 @@ export async function createPlugin(container: HTMLElement, host: PluginHostConte
         host.notify('Elige un archivo con extensión .html o .htm.', 'warning');
         return;
       }
-      const html = await standalone(await bytesFor(currentXml), basename(path));
+      const html = await standalone(await bytesFor(currentXml), basename(path), wordLayout);
       if (destroyed) return;
       await host.saveFile(new TextEncoder().encode(html), destination);
       if (!destroyed) host.notify('HTML exportado correctamente.', 'success');
@@ -751,7 +752,7 @@ export async function createPlugin(container: HTMLElement, host: PluginHostConte
     if (busy || destroyed || printFrame) return;
     setBusy(true);
     try {
-      const html = await standalone(await bytesFor(currentXml), basename(path));
+      const html = await standalone(await bytesFor(currentXml), basename(path), wordLayout);
       if (destroyed) return;
       const frame = printFrame = element('iframe', 'print-frame');
       frame.title = 'Vista de impresión';

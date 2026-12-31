@@ -5,6 +5,7 @@ pub mod backend_host;
 pub mod error;
 pub mod manifest;
 pub mod registry;
+pub mod text_sniff;
 
 pub use error::{PluginError, Result};
 pub use manifest::{

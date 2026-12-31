@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::cmp::Ordering;
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::Read;
@@ -166,11 +167,22 @@ impl PluginRegistry {
             .find(|p| p.enabled && p.manifest.handles_extension(&ext)))
     }
 
+    /// Plugin para un archivo: por extensión y, si nadie la reclama, por contenido de texto.
     pub fn resolve_for_path(&self, path: impl AsRef<Path>) -> Result<Option<InstalledPluginInfo>> {
-        match path.as_ref().extension() {
-            Some(e) => self.resolve_for_extension(&e.to_string_lossy()),
-            None => Ok(None),
+        let path = path.as_ref();
+        let ext = path.extension().map(|e| normalize_extension(&e.to_string_lossy())).unwrap_or_default();
+        if let Some(plugin) = self.resolve_for_extension(&ext)? {
+            return Ok(Some(plugin));
         }
+        // Un plugin desactivado que conoce la extensión tiene prioridad: la interfaz ofrece activarlo.
+        if !ext.is_empty() && self.list_plugins()?.iter().any(|p| p.manifest.handles_extension(&ext)) {
+            return Ok(None);
+        }
+        // Extensión desconocida o ausente: si el contenido es texto, lo abre el visor de texto.
+        if crate::text_sniff::is_text_file(path) {
+            return self.resolve_for_extension("txt");
+        }
+        Ok(None)
     }
 
     // ---------- gestión ----------
@@ -270,25 +282,32 @@ impl PluginRegistry {
     ///
     /// - Si nunca se auto-instaló (no está en `bundled-installed.json`) → se instala.
     /// - Si ya se auto-instaló y el usuario lo desinstaló → se respeta y no se reinstala.
-    /// - Si sigue instalado y la versión integrada cambió → se actualiza.
+    /// - Si sigue instalado y la versión integrada es más nueva → se actualiza; nunca se rebaja.
+    /// - Si hay varios paquetes del mismo plugin, cuenta el más nuevo.
     pub fn ensure_bundled_plugins(&self, search_dirs: &[PathBuf]) -> Result<Vec<String>> {
         let mut marker = self.load_marker();
         let mut done = Vec::new();
-        let mut seen = BTreeSet::new();
+        let mut newest: Vec<(Candidate, PluginManifest)> = Vec::new();
         for cand in find_bundled_candidates(search_dirs) {
-            let manifest = match cand.read_manifest() {
-                Ok(m) => m,
-                Err(_) => continue,
-            };
-            if !seen.insert(manifest.id.clone()) {
-                continue; // la primera ruta de búsqueda tiene prioridad
+            let Ok(manifest) = cand.read_manifest() else { continue };
+            match newest.iter_mut().find(|(_, m)| m.id == manifest.id) {
+                // A igual versión, la primera ruta de búsqueda tiene prioridad.
+                Some(best) if compare_versions(&manifest.version, &best.1.version).is_gt() => *best = (cand, manifest),
+                Some(_) => {}
+                None => newest.push((cand, manifest)),
             }
+        }
+        for (cand, manifest) in newest {
             let installed = self.get_plugin(&manifest.id).ok();
             let already_marked = marker.installed.contains(&manifest.id);
             let should_install = match (&installed, already_marked) {
                 (None, false) => true,
                 (None, true) => false, // desinstalado a propósito por el usuario
-                (Some(i), true) => i.manifest.version != manifest.version || i.manifest != manifest,
+                (Some(i), true) => match compare_versions(&manifest.version, &i.manifest.version) {
+                    Ordering::Greater => true,
+                    Ordering::Equal => i.manifest != manifest,
+                    Ordering::Less => false,
+                },
                 (Some(_), false) => false, // instalado manualmente: no lo pisamos
             };
             if should_install {
@@ -503,6 +522,29 @@ fn is_package_file(p: &Path) -> bool {
         && p.extension()
             .map(|e| e.eq_ignore_ascii_case("uvplugin"))
             .unwrap_or(false)
+}
+
+/// Compara versiones por sus números («1.10.0» > «1.9.2»); una versión previa («1.2.0-beta») va antes que la final.
+fn compare_versions(a: &str, b: &str) -> Ordering {
+    let parse = |v: &str| {
+        let v = v.trim().trim_start_matches(['v', 'V']).split('+').next().unwrap_or_default().to_string();
+        let (core, pre) = match v.split_once('-') {
+            Some((core, pre)) => (core.to_string(), Some(pre.to_string())),
+            None => (v, None),
+        };
+        let mut numbers: Vec<u64> = core.split('.').map(|n| n.parse().unwrap_or(0)).collect();
+        while numbers.last() == Some(&0) {
+            numbers.pop();
+        }
+        (numbers, pre)
+    };
+    let ((na, pa), (nb, pb)) = (parse(a), parse(b));
+    na.cmp(&nb).then_with(|| match (pa, pb) {
+        (None, None) => Ordering::Equal,
+        (None, Some(_)) => Ordering::Greater,
+        (Some(_), None) => Ordering::Less,
+        (Some(x), Some(y)) => x.cmp(&y),
+    })
 }
 
 fn find_bundled_candidates(search_dirs: &[PathBuf]) -> Vec<Candidate> {

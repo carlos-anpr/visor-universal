@@ -534,6 +534,64 @@ pub async fn list_sibling_files(path: String, extensions: Vec<String>) -> CmdRes
     blocking(move || sibling_files(Path::new(&path), &extensions)).await
 }
 
+/// Fuentes TrueType/OpenType de `root/<familia>` para las familias pedidas. Un nombre con
+/// separadores o `..` no puede salir de `root`: se compara con las carpetas que existen.
+fn fonts_in(root: &Path, families: &[String]) -> std::collections::HashMap<String, Vec<String>> {
+    let mut found = std::collections::HashMap::new();
+    let Ok(dirs) = std::fs::read_dir(root) else {
+        return found;
+    };
+    for dir in dirs.filter_map(Result::ok).filter(|d| d.path().is_dir()) {
+        let folder = dir.file_name().to_string_lossy().to_lowercase();
+        let Some(family) = families.iter().find(|f| f.to_lowercase() == folder) else {
+            continue;
+        };
+        let mut files: Vec<String> = std::fs::read_dir(dir.path())
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .map(|e| e.path())
+            .filter(|p| {
+                p.is_file()
+                    && p.extension()
+                        .is_some_and(|x| x.eq_ignore_ascii_case("ttf") || x.eq_ignore_ascii_case("otf"))
+            })
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect();
+        files.sort();
+        if !files.is_empty() {
+            found.insert(family.clone(), files);
+        }
+    }
+    found
+}
+
+/// Fuentes en la nube de Microsoft 365 que Office ya descargó en este equipo (solo lectura).
+#[tauri::command]
+pub async fn office_fonts(families: Vec<String>) -> CmdResult<std::collections::HashMap<String, Vec<String>>> {
+    blocking(move || {
+        let root = std::env::var_os("LOCALAPPDATA")
+            .map(|dir| PathBuf::from(dir).join("Microsoft/FontCache/4/CloudFonts"));
+        Ok(root.map(|dir| fonts_in(&dir, &families)).unwrap_or_default())
+    })
+    .await
+}
+
+/// Maqueta un `.docx` con el motor de Word nativo y devuelve sus páginas en JSON.
+/// Recibe los bytes en crudo; la cabecera `prefix` identifica los marcadores del visor.
+#[tauri::command]
+pub async fn word_layout(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("se esperaban los bytes del documento".into());
+    };
+    let bytes = bytes.clone();
+    let prefix = request.headers().get("prefix").and_then(|v| v.to_str().ok()).unwrap_or_default().to_string();
+    tauri::async_runtime::spawn_blocking(move || uv_word::layout_json(bytes, prefix))
+        .await
+        .map_err(|e| e.to_string())?
+        .map(|json| tauri::ipc::Response::new(json.into_bytes()))
+}
+
 /// Abre la carpeta física del archivo en el explorador del sistema (seleccionando el archivo si existe).
 #[tauri::command]
 pub async fn open_file_location(path: String) -> CmdResult<()> {

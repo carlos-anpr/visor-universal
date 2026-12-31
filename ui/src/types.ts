@@ -147,6 +147,10 @@ export interface PluginHostContext {
   readFile(path?: string): Promise<Uint8Array>;
   /** Lista los archivos de la misma carpeta que el documento, filtrables por extensión. */
   listSiblingFiles?(extensions?: string[]): Promise<string[]>;
+  /** Rutas de las fuentes que Office guarda en su caché (Aptos y otras no instaladas en Windows), por familia. */
+  officeFonts?(families: string[]): Promise<Record<string, string[]>>;
+  /** Páginas de un .docx maquetadas por el motor nativo, en JSON (UTF-8). */
+  wordLayout?(bytes: Uint8Array, prefix: string): Promise<Uint8Array>;
   /** Copia una imagen PNG al portapapeles del sistema a través del host nativo. */
   copyImage?(
     pngBytes: Uint8Array,

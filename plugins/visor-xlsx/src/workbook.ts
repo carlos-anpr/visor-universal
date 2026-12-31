@@ -1,14 +1,17 @@
 import type ExcelJS from 'exceljs';
 import type { Cell, CellModel, CellValue, ImagePosition, RowModel, Style, WorkbookModel, Worksheet, WorksheetModel } from 'exceljs';
 import { repairWorkbookPackage } from './ooxml-repair.ts';
+import { readWorkbookSource } from './xlsx-source.ts';
+import type { WorkbookSource } from './xlsx-source.ts';
 import ModelWorkbook from 'exceljs/lib/doc/workbook.js';
 import enums from 'exceljs/lib/doc/enums.js';
 import { address, fromAddress, MAX_COL, MAX_ROW, rectangle } from './contract.ts';
 import type { Position, Rect } from './contract.ts';
 import { encodeCsv, readCsv, serializeDelimited } from './csv.ts';
 import type { CsvFormat } from './csv.ts';
-import { compareValues, excelFormula, FormulaEngine, mapReferences, serialDate, translateFormula } from './formula-engine.ts';
+import { compareValues, excelFormula, FormulaEngine, mapReferences, translateFormula } from './formula-engine.ts';
 import type { Scalar } from './formula-engine.ts';
+import { formatCellValue } from './number-format.ts';
 import { drawingSize, fromNative, toBase64, toNative } from './objects.ts';
 import type { ImageExtension, NativeDrawing, ObjectFrame, SheetImage } from './objects.ts';
 
@@ -28,30 +31,8 @@ export const formats = {
   General: 'General', Número: '#,##0.00', 'Moneda (€)': '#,##0.00 "€"', 'Porcentaje (%)': '0.00%', Fecha: 'dd/mm/yyyy',
 };
 
-const dateFormat = new Intl.DateTimeFormat('es-ES', { timeZone: 'UTC' });
-const numberFormat = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 12, useGrouping: false });
 export function displayValue(value: Scalar, format = 'General'): string {
-  if (value === null) return '';
-  if (typeof value === 'boolean') return value ? 'VERDADERO' : 'FALSO';
-  if (typeof value === 'string') return value;
-  const pattern = format.split(';')[0].replace(/"[^"]*"|\[.*?\]|\\./g, '');
-  if (value instanceof Date || /[yd]/i.test(pattern) || /h+:m/i.test(pattern)) {
-    const date = value instanceof Date ? value : serialDate(value);
-    if (!Number.isFinite(date.getTime())) return '#NUM!';
-    if (/h+:m/i.test(pattern)) return date.toLocaleString('es-ES', {
-      timeZone: 'UTC', ...( /[yd]/i.test(pattern) ? { year: 'numeric', month: '2-digit', day: '2-digit' } : {}),
-      hour: '2-digit', minute: '2-digit', ...( /s/i.test(pattern) ? { second: '2-digit' } : {}),
-    });
-    return dateFormat.format(date);
-  }
-  if (format === 'General' || !/[0#?]/.test(pattern)) return numberFormat.format(value);
-  if (/E[+-]/i.test(pattern)) return value.toExponential((/\.([0#]+)/.exec(pattern)?.[1] ?? '').length);
-  const fraction = /\.([0#?]+)/.exec(pattern)?.[1] ?? '';
-  const options = { minimumFractionDigits: Math.min(20, fraction.replace(/[^0]/g, '').length),
-    maximumFractionDigits: Math.min(20, fraction.length), useGrouping: pattern.includes(',') };
-  if (pattern.includes('%')) return value.toLocaleString('es-ES', { ...options, style: 'percent' });
-  if (format.includes('€')) return value.toLocaleString('es-ES', { ...options, style: 'currency', currency: 'EUR' });
-  return value.toLocaleString('es-ES', options);
+  return formatCellValue(value, format).text;
 }
 function scalar(value: CellValue | undefined): Scalar {
   if (value == null || typeof value !== 'object' || value instanceof Date) return value ?? null;
@@ -119,23 +100,32 @@ export class Spreadsheet {
   private redoStack: History[] = [];
   private sequence = 0;
   private batchActions?: Pick<History, 'undo' | 'redo'>[];
+  source?: WorkbookSource;
   revision = 0;
   saved = 0;
   private byName = new Map<string, Worksheet>();
+  /** Con HOY() o AHORA(), Excel recalcula al abrir y lo guardado ya no vale. */
+  private frozen = true;
   readonly engine = new FormulaEngine({
     sheet: name => this.byName.get(normalized(name))?.name,
     cell: (sheet, row, col) => {
       const cell = this.byName.get(normalized(sheet))?.findCell(row, col);
-      const value = cell?.value;
+      const value = cell?.value, stored = cell?.formula ? cell.result as CellValue | undefined : undefined;
+      // ExcelJS calla en `value` los resultados 0, FALSO y texto vacío; en `result` sí están.
+      const kept = stored !== undefined && stored !== null;
       return {
-        value: scalar(value), formula: cell?.formula,
+        value: kept ? scalar(stored) : scalar(value), formula: cell?.formula,
         error: value && typeof value === 'object' && 'error' in value ? value.error : undefined,
-        fallback: !!(value && typeof value === 'object' && 'result' in value && value.result !== undefined),
+        cached: this.frozen && this.revision === 0 && kept,
+        fallback: kept,
       };
     },
   });
-  constructor(public book: ExcelJS.Workbook, public csv?: CsvFormat) {
+  constructor(public book: ExcelJS.Workbook, public csv?: CsvFormat, public readonly sourceBytes?: Uint8Array) {
     materializeSharedFormulas(book);
+    for (const sheet of book.worksheets) sheet.eachRow(row => row.eachCell(cell => {
+      if (this.frozen && cell.type === ValueType.Formula && /\b(?:TODAY|NOW)\s*\(/i.test(cell.formula ?? '')) this.frozen = false;
+    }));
     this.refresh();
   }
   static async open(bytes: Uint8Array, extension: string): Promise<Spreadsheet> {
@@ -181,7 +171,11 @@ export class Spreadsheet {
       }
     }
     if (!book.worksheets.length) book.addWorksheet('Hoja 1');
-    return new Spreadsheet(book, csv);
+    const doc = new Spreadsheet(book, csv, delimited || legacyFormat ? undefined : bytes.slice());
+    if (!delimited && !legacyFormat) {
+      doc.source = await readWorkbookSource(bytes, book.worksheets).catch(() => undefined);
+    }
+    return doc;
   }
 
   get dirty() { return this.saved !== this.revision; }
@@ -333,7 +327,8 @@ export class Spreadsheet {
     return this.engine.value(sheet.name, pos.row, pos.col);
   }
   display(sheet: Worksheet, row: number, col: number): string {
-    return displayValue(this.value(sheet, row, col), sheet.findCell(row, col)?.master.numFmt);
+    const cell = sheet.findCell(row, col)?.master;
+    return formatCellValue(this.value(sheet, row, col), cell?.numFmt, { date1904: !!this.book.properties.date1904 }).text;
   }
   input(sheet: Worksheet, row: number, col: number): string {
     const cell = sheet.findCell(row, col)?.master;

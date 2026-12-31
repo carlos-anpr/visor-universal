@@ -1,11 +1,21 @@
-import type { Border, Cell, Color, Row, Worksheet } from 'exceljs';
+import type { Border, Cell, Fill, Font, Row, Worksheet } from 'exceljs';
 import { address, contains, fromAddress, letters, MAX_COL, MAX_ROW, rectangle } from './contract.ts';
 import type { Position, Rect } from './contract.ts';
 import { button, element, textArea } from './dom.ts';
-import { displayValue } from './workbook.ts';
+import type { Scalar } from './formula-engine.ts';
+import { formatCellValue } from './number-format.ts';
+import type { FormattedValue } from './number-format.ts';
+import { tableForCell, tableStyleForCell } from './table-styles.ts';
+import type { ResolvedTableStyle, TableBorderStyle, TableLike } from './table-styles.ts';
+import { colorHex, defaultThemeColors, luminance, normalFont, workbookThemeInfo } from './theme.ts';
+import type { NormalFont, ThemeInfo } from './theme.ts';
 import type { Spreadsheet } from './workbook.ts';
 import { columnPixels, defaultColumnPixels, defaultRowPixels, rowPixels } from './objects.ts';
 import type { ObjectFrame, SheetImage } from './objects.ts';
+import { computeDrawingBox, drawingGridExtent } from './embedded-drawings.ts';
+import type { EmbeddedDrawings, GridMetrics, SheetDrawingItem } from './embedded-drawings.ts';
+import { ConditionalFormatting, applyConditionalStyle } from './conditional.ts';
+import { Sparklines, applySparkline } from './sparklines.ts';
 
 const rowHeader = 50, colHeader = 29;
 const overscan = 2;
@@ -73,30 +83,25 @@ class Axis {
   }
 }
 
-const themeColors = ['FFFFFF', '000000', 'EEECE1', '1F497D', '4F81BD', 'C0504D', '9BBB59', '8064A2', '4BACC6', 'F79646', '0000FF', '800080'];
-const indexedColors = ['000000','FFFFFF','FF0000','00FF00','0000FF','FFFF00','FF00FF','00FFFF',
-  '000000','FFFFFF','FF0000','00FF00','0000FF','FFFF00','FF00FF','00FFFF','800000','008000','000080','808000','800080','008080',
-  'C0C0C0','808080','9999FF','993366','FFFFCC','CCFFFF','660066','FF8080','0066CC','CCCCFF','000080','FF00FF','FFFF00','00FFFF',
-  '800080','800000','008080','0000FF','00CCFF','CCFFFF','CCFFCC','FFFF99','99CCFF','FF99CC','CC99FF','FFCC99','3366FF','33CCCC',
-  '99CC00','FFCC00','FF9900','FF6600','666699','969696','003366','339966','003300','333300','993300','993366','333399','333333'];
-function rgb(value: Partial<Color> | undefined, theme = themeColors): string | undefined {
-  const descriptor = value as (Partial<Color> & { indexed?: number; tint?: number }) | undefined;
-  if (!descriptor) return;
-  const raw = descriptor.argb?.slice(-6) ?? theme[descriptor.theme ?? -1] ?? indexedColors[descriptor.indexed ?? -1];
-  if (!raw || !/^[0-9a-f]{6}$/i.test(raw)) return;
-  const tint = descriptor.tint ?? 0;
-  if (!tint) return '#' + raw;
-  return '#' + [0, 2, 4].map(pos => {
-    const n = parseInt(raw.slice(pos, pos + 2), 16);
-    return Math.max(0, Math.min(255, Math.round(tint < 0 ? n * (1 + tint) : n + (255 - n) * tint))).toString(16).padStart(2, '0');
-  }).join('');
+export type ValueKind = 'number' | 'date' | 'boolean' | 'error' | 'text' | 'empty';
+export interface StyleContext {
+  theme: ThemeInfo;
+  defaultFont: NormalFont;
+  dark: boolean;
+  table?: ResolvedTableStyle;
+  formatColor?: string;
+  valueKind: ValueKind;
+  /** Lados que ya traza la celda vecina. */
+  joined?: Partial<Record<Side, boolean>>;
 }
-function luminance(color: string) {
-  return [0, 2, 4].reduce((sum, index, i) => {
-    const n = parseInt(color.slice(1 + index, 3 + index), 16) / 255;
-    const value = n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4;
-    return sum + value * [0.2126, 0.7152, 0.0722][i];
-  }, 0);
+const errorPattern = /^#(?:REF!|DIV\/0!|VALUE!|N\/A|NAME\?|NUM!|NULL!|CIRC!|SPILL!|CALC!)$/;
+function valueKind(value: Scalar): ValueKind {
+  if (value === null || value === undefined || value === '') return 'empty';
+  if (typeof value === 'number') return 'number';
+  if (value instanceof Date) return 'date';
+  if (typeof value === 'boolean') return 'boolean';
+  if (typeof value === 'string' && errorPattern.test(value)) return 'error';
+  return 'text';
 }
 function contrast(background: string, foreground?: string) {
   const base = luminance(background);
@@ -106,49 +111,183 @@ function contrast(background: string, foreground?: string) {
   }
   return base > 0.179 ? '#000000' : '#FFFFFF';
 }
-function cssBorder(border: Partial<Border> | undefined, theme: string[]) {
+function borderMetrics(style: string) {
+  switch (style) {
+    case 'hair': return { width: 1, css: 'solid' };
+    case 'dotted': return { width: 1, css: 'dotted' };
+    case 'dashed': return { width: 1, css: 'dashed' };
+    case 'medium': return { width: 2, css: 'solid' };
+    case 'thick': return { width: 3, css: 'solid' };
+    case 'double': return { width: 3, css: 'double' };
+    case 'dashDot': return { width: 1, css: 'dashed' };
+    case 'dashDotDot': return { width: 1, css: 'dotted' };
+    case 'slantDashDot': return { width: 1, css: 'dashed' };
+    case 'mediumDashed': return { width: 2, css: 'dashed' };
+    case 'mediumDashDot': return { width: 2, css: 'dashed' };
+    case 'mediumDashDotDot': return { width: 2, css: 'dotted' };
+    default: return { width: 1, css: 'solid' };
+  }
+}
+function cssBorder(border: Partial<Border> | undefined, colors: string[]) {
   if (!border?.style) return '';
-  const stroke = /dash/i.test(border.style) ? 'dashed' : border.style === 'dotted' ? 'dotted' : border.style === 'double' ? 'double' : 'solid';
-  const width = border.style === 'double' || border.style === 'thick' ? 3 : /medium/i.test(border.style) ? 2 : 1;
-  return width + 'px ' + stroke + ' ' + (rgb(border.color, theme) ?? 'var(--uvxls-text)');
+  const { width, css } = borderMetrics(border.style);
+  return width + 'px ' + css + ' ' + (dashes[border.style] ? 'transparent' : colorHex(border.color, colors) ?? 'var(--uvxls-ink)');
 }
-function workbookTheme(model: unknown): string[] {
-  const xml = Object.values((model ?? {}) as Record<string, unknown>).find(value => typeof value === 'string');
-  if (typeof xml !== 'string' || typeof DOMParser === 'undefined') return themeColors;
-  const nodes = new DOMParser().parseFromString(xml, 'application/xml').getElementsByTagNameNS('*', 'clrScheme')[0];
-  return ['lt1', 'dk1', 'lt2', 'dk2', 'accent1', 'accent2', 'accent3', 'accent4',
-    'accent5', 'accent6', 'hlink', 'folHlink'].map((name, i) => {
-    const color = nodes?.getElementsByTagNameNS('*', name)[0]?.firstElementChild;
-    return color?.getAttribute('lastClr') ?? color?.getAttribute('val') ?? themeColors[i];
-  });
+function cssTableBorder(border: TableBorderStyle | undefined) {
+  if (!border?.style) return '';
+  const { width, css } = borderMetrics(border.style);
+  return width + 'px ' + css + ' ' + border.color;
 }
-function applyStyle(node: HTMLElement, cell: Cell | undefined, theme: string[], dark: boolean) {
-  if (!cell) return;
-  const { font, alignment, fill, border } = cell;
-  const background = fill?.type === 'pattern' && fill.pattern !== 'none' ? rgb(fill.fgColor ?? fill.bgColor, theme)
-    : fill?.type === 'gradient' ? rgb(fill.stops[0]?.color, theme) : undefined;
-  const foreground = rgb(font?.color, theme);
-  if (background) {
-    node.style.backgroundColor = background;
-    node.style.color = contrast(background, foreground);
-  } else if (foreground) {
-    node.style.color = contrast(dark ? '#161b22' : '#ffffff', foreground);
+interface Layer { image: string; size?: string; repeat?: string; position?: string }
+const svgUrl = (width: number, height: number, body: string, attributes = '') =>
+  'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height + '"' + attributes + '>' + body + '</svg>') + '")';
+/** Tramas de Excel, píxel a píxel; cada cadena es una fila que se repite. */
+const patternRows: Record<string, string[]> = {
+  darkGray: ['1110', '1011'], mediumGray: ['10', '01'], lightGray: ['1000', '0010'],
+  gray125: ['1000', '0000', '0010', '0000'], gray0625: ['10000000', '00000000', '00001000', '00000000'],
+  darkHorizontal: ['1', '1', '0', '0'], darkVertical: ['1100'], darkDown: ['1100', '0110', '0011', '1001'], darkUp: ['0011', '0110', '1100', '1001'],
+  darkGrid: ['1100', '1100', '0011', '0011'], darkTrellis: ['1111', '0110', '1111', '1001'],
+  lightHorizontal: ['1', '0', '0', '0'], lightVertical: ['1000'], lightDown: ['1000', '0100', '0010', '0001'], lightUp: ['0001', '0010', '0100', '1000'],
+  lightGrid: ['1111', '1000', '1000', '1000'], lightTrellis: ['1000', '0101', '0010', '0101'],
+};
+/** Degradado «desde la esquina» o «desde el centro»: Excel lo hace con rectángulos encajados, no con círculos. */
+function boxGradient(fill: Extract<Fill, { type: 'gradient' }>, stops: string[]) {
+  const { left = 0, right = 0, top = 0, bottom = 0 } = (fill as { center?: { left?: number; right?: number; top?: number; bottom?: number } }).center ?? {};
+  const l = left * 100, r = Math.max(l, right ? right * 100 : l), t = top * 100, b = Math.max(t, bottom ? bottom * 100 : t);
+  const side = (id: string, x1: number, y1: number, x2: number, y2: number, points: string) => x1 === x2 && y1 === y2 ? '' :
+    '<linearGradient id="' + id + '" gradientUnits="userSpaceOnUse" x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '">' + stops.join('') +
+    '</linearGradient><polygon fill="url(#' + id + ')" points="' + points + '"/>';
+  return svgUrl(100, 100, side('a', 0, t, 0, 0, '0,0 100,0 ' + r + ',' + t + ' ' + l + ',' + t) + side('b', 0, b, 0, 100, '0,100 100,100 ' + r + ',' + b + ' ' + l + ',' + b) +
+    side('c', l, 0, 0, 0, '0,0 0,100 ' + l + ',' + b + ' ' + l + ',' + t) + side('d', r, 0, 100, 0, '100,0 100,100 ' + r + ',' + b + ' ' + r + ',' + t),
+  ' viewBox="0 0 100 100" preserveAspectRatio="none" shape-rendering="crispEdges"');
+}
+function fillStyle(fill: Fill | undefined, colors: string[]): { background?: string; layers: Layer[] } | undefined {
+  if (!fill) return;
+  if (fill.type === 'gradient') {
+    const first = colorHex(fill.stops[0]?.color, colors);
+    if (!fill.stops.length) return;
+    const stops = fill.stops.map(stop => ({ color: colorHex(stop.color, colors) ?? 'transparent', at: Math.max(0, Math.min(100, (stop.position ?? 0) * 100)) }));
+    return { background: first, layers: [fill.gradient === 'path'
+      ? { image: boxGradient(fill, stops.map(({ color, at }) => '<stop offset="' + at + '%" stop-color="' + color + '"/>')), size: '100% 100%' }
+      : { image: 'linear-gradient(' + (((fill.degree ?? 0) + 90) % 360) + 'deg, ' + stops.map(({ color, at }) => color + ' ' + at + '%').join(', ') + ')' }] };
   }
-  if (font?.bold) node.style.fontWeight = '700';
-  if (font?.italic) node.style.fontStyle = 'italic';
-  if (font?.underline || font?.strike) node.style.textDecorationLine = [font.underline && 'underline', font.strike && 'line-through'].filter(Boolean).join(' ');
-  if (font?.size) node.style.fontSize = 'calc(' + font.size * 4 / 3 + 'px * var(--uvxls-zoom))';
-  if (font?.name) node.style.fontFamily = JSON.stringify(font.name) + ', sans-serif';
-  if (alignment?.horizontal) node.style.textAlign = alignment.horizontal === 'centerContinuous' ? 'center' : alignment.horizontal;
-  if (alignment?.vertical) node.style.alignContent = alignment.vertical === 'top' ? 'start' : alignment.vertical === 'bottom' ? 'end' : 'center';
-  if (alignment?.wrapText) node.classList.add('uvxls-wrapped');
-  if (alignment?.indent) node.style.paddingInlineStart = 7 + alignment.indent * 8 + 'px';
-  if (border) {
-    node.style.borderTop = cssBorder(border.top, theme);
-    node.style.borderLeft = cssBorder(border.left, theme);
-    node.style.borderBottom = cssBorder(border.bottom, theme);
-    node.style.borderRight = cssBorder(border.right, theme);
+  if (fill.type !== 'pattern' || fill.pattern === 'none') return;
+  if (fill.pattern === 'solid') return { background: colorHex(fill.fgColor ?? fill.bgColor, colors), layers: [] };
+  const fg = colorHex(fill.fgColor, colors) ?? '#000000', background = colorHex(fill.bgColor, colors) ?? '#FFFFFF';
+  const rows = patternRows[fill.pattern];
+  if (!rows) return { background, layers: [] };
+  const width = rows[0].length, height = rows.length;
+  const dots = rows.flatMap((row, y) => [...row].map((bit, x) => bit === '1' ? 'M' + x + ' ' + y + 'h1v1h-1z' : '')).join('');
+  return { background, layers: [{ image: svgUrl(width, height, '<path fill="' + fg + '" d="' + dots + '"/>', ' shape-rendering="crispEdges"'), size: width + 'px ' + height + 'px', repeat: 'repeat' }] };
+}
+function diagonalLayers(diagonal: Partial<Border> & { up?: boolean; down?: boolean } | undefined, colors: string[]): Layer[] {
+  if (!diagonal?.style || !(diagonal.up || diagonal.down)) return [];
+  const color = colorHex(diagonal.color, colors) ?? '#000000', { width } = borderMetrics(diagonal.style);
+  const line = (y1: number, y2: number) => '<path d="M0 ' + y1 + 'L100 ' + y2 + '" stroke="' + color + '" stroke-width="' + width + '" vector-effect="non-scaling-stroke"/>';
+  return [{ image: svgUrl(100, 100, (diagonal.up ? line(100, 0) : '') + (diagonal.down ? line(0, 100) : ''), ' viewBox="0 0 100 100" preserveAspectRatio="none"'), size: '100% 100%' }];
+}
+type Side = 'top' | 'right' | 'bottom' | 'left';
+/** Trazos de Excel en píxeles: raya, hueco, raya… Lo que no está aquí es continuo. */
+const dashes: Record<string, number[]> = {
+  hair: [1, 1], dotted: [2, 2], dashed: [3, 1], dashDot: [9, 3, 3, 3], dashDotDot: [9, 3, 3, 3, 3, 3],
+  mediumDashed: [9, 3], mediumDashDot: [9, 3, 3, 3], mediumDashDotDot: [9, 3, 3, 3, 3, 3], slantDashDot: [11, 1, 5, 1],
+};
+/** Va debajo del borde CSS: dibuja los trazos discontinuos y cierra las esquinas a inglete con la cuadrícula. */
+function edgeLayer(border: Partial<Border> | undefined, side: Side, colors: string[]): Layer | undefined {
+  if (!border?.style || border.style === 'double') return;
+  const color = colorHex(border.color, colors) ?? 'var(--uvxls-ink)', { width } = borderMetrics(border.style);
+  const across = side === 'top' || side === 'bottom';
+  let at = 0;
+  const stops = (dashes[border.style] ?? []).map((length, i) => (i % 2 ? 'transparent' : color) + ' ' + at + 'px ' + (at += length) + 'px');
+  return {
+    image: stops.length ? 'repeating-linear-gradient(' + (across ? 90 : 180) + 'deg, ' + stops.join(', ') + ')' : 'linear-gradient(' + color + ', ' + color + ')',
+    size: across ? '100% ' + width + 'px' : width + 'px 100%', position: side === 'bottom' ? '0 100%' : side === 'right' ? '100% 0' : '0 0',
+  };
+}
+function paintLayers(node: HTMLElement, layers: Layer[]) {
+  const list = (pick: (layer: Layer) => string) => layers.map(pick).join(', ');
+  node.style.backgroundImage = list(layer => layer.image);
+  node.style.backgroundSize = list(layer => layer.size ?? 'auto');
+  node.style.backgroundRepeat = list(layer => layer.repeat ?? 'no-repeat');
+  node.style.backgroundPosition = list(layer => layer.position ?? '0 0');
+}
+function fontFamily(font: Partial<Font> | undefined, theme: ThemeInfo, fallback: string) {
+  return font?.name || (font?.scheme === 'major' ? theme.majorFont : font?.scheme === 'minor' ? theme.minorFont : undefined) || fallback;
+}
+function underlineStyle(value: Partial<Font>['underline']) {
+  return value === true || value === 'single' || value === 'double' || value === 'singleAccounting' || value === 'doubleAccounting';
+}
+function applyStyle(node: HTMLElement, cell: Cell | undefined, ctx: StyleContext, textNode?: HTMLElement) {
+  const font = cell?.font, alignment = cell?.alignment, fill = cell?.fill, border = cell?.border;
+  const { theme, table } = ctx;
+  const colors = theme.colors;
+  const ownFill = fill && ((fill.type === 'pattern' && fill.pattern !== 'none') || fill.type === 'gradient') ? fill : undefined;
+  const fillInfo = ownFill ? fillStyle(ownFill, colors) : undefined;
+  const background = fillInfo?.background ?? table?.fill;
+  if (background) node.style.backgroundColor = background;
+  else node.style.backgroundColor = '';
+  paintLayers(node, [
+    ...diagonalLayers(border?.diagonal, colors),
+    ...(['top', 'right', 'bottom', 'left'] as const).flatMap(side => ctx.joined?.[side] ? [] : edgeLayer(border?.[side], side, colors) ?? []),
+    ...(fillInfo?.layers ?? []),
+  ]);
+
+  // Un estilo de tabla solo cede ante un color distinto del que ya trae la fuente Normal.
+  const plain = (font?.color as { theme?: number; tint?: number } | undefined)?.theme === 1 && !(font?.color as { tint?: number }).tint;
+  const ownColor = plain && table?.color ? undefined : colorHex(font?.color, colors);
+  const foreground = ctx.formatColor ?? ownColor ?? table?.color;
+  // En tema oscuro, el negro de siempre es el color automático: se invierte si la celda no trae fondo.
+  if (foreground && !(ctx.dark && !background && foreground === '#000000')) node.style.color = foreground;
+  else if (ctx.dark) node.style.color = contrast(background ?? '#161b22');
+  else node.style.color = '#000000';
+
+  const bold = font?.bold || table?.bold;
+  node.style.fontWeight = bold ? '700' : '';
+  node.style.fontStyle = font?.italic ? 'italic' : '';
+  const underline = underlineStyle(font?.underline);
+  if (underline || font?.strike) {
+    node.style.textDecorationLine = [underline && 'underline', font?.strike && 'line-through'].filter(Boolean).join(' ');
+    node.style.textDecorationStyle = typeof font?.underline === 'string' && font.underline.includes('double') ? 'double' : 'solid';
+  } else {
+    node.style.textDecorationLine = '';
+    node.style.textDecorationStyle = '';
   }
+  const name = fontFamily(font, theme, ctx.defaultFont.name);
+  const size = font?.size ?? ctx.defaultFont.size;
+  node.style.fontFamily = JSON.stringify(name) + ', sans-serif';
+  node.style.fontSize = 'calc(' + size * 4 / 3 + 'px * var(--uvxls-zoom))';
+
+  if (textNode) {
+    if (font?.vertAlign === 'superscript' || font?.vertAlign === 'subscript') {
+      textNode.style.verticalAlign = font.vertAlign === 'superscript' ? 'super' : 'sub';
+      textNode.style.fontSize = '.75em';
+    } else {
+      textNode.style.verticalAlign = '';
+      textNode.style.fontSize = '';
+    }
+    const rotation = alignment?.textRotation;
+    if (rotation === 'vertical') {
+      node.classList.add('uvxls-vertical');
+    }
+  }
+
+  const explicit = alignment?.horizontal as string | undefined;
+  const horizontal = !explicit || explicit === 'general'
+    ? (ctx.valueKind === 'number' || ctx.valueKind === 'date' ? 'right'
+      : ctx.valueKind === 'boolean' || ctx.valueKind === 'error' ? 'center' : 'left')
+    : explicit;
+  node.style.textAlign = horizontal === 'centerContinuous' ? 'center'
+    : horizontal === 'fill' ? 'left' : horizontal === 'distributed' ? 'justify' : horizontal;
+  const vertical = alignment?.vertical;
+  node.style.alignContent = vertical === 'top' ? 'start' : vertical === 'middle' ? 'center' : 'end';
+  node.classList.toggle('uvxls-wrapped', !!alignment?.wrapText);
+  node.style.paddingInlineStart = alignment?.indent ? 'calc(' + (2 + alignment.indent * 9) + 'px * var(--uvxls-zoom))' : '';
+  node.style.paddingInlineEnd = '';
+
+  node.style.borderTop = ctx.joined?.top ? '' : cssBorder(border?.top, colors) || cssTableBorder(table?.border?.top);
+  node.style.borderLeft = ctx.joined?.left ? '' : cssBorder(border?.left, colors) || cssTableBorder(table?.border?.left);
+  node.style.borderBottom = ctx.joined?.bottom ? '' : cssBorder(border?.bottom, colors) || cssTableBorder(table?.border?.bottom);
+  node.style.borderRight = ctx.joined?.right ? '' : cssBorder(border?.right, colors) || cssTableBorder(table?.border?.right);
 }
 
 export class Grid {
@@ -157,6 +296,9 @@ export class Grid {
   private layer = element('div', 'grid-layer');
   private guide = element('div', 'guide');
   private sizeHint = element('div', 'size-hint');
+  private drawingLayer = element('div', 'drawings');
+  private renderedDrawings?: SheetDrawingItem[];
+  private mountedDrawings: { index: number; item: SheetDrawingItem; wrap: HTMLElement; stage: HTMLElement; renderedW: number; renderedH: number }[] = [];
   private objectLayer = element('div', 'objects');
   private objects: SheetImage[] = [];
   private objectNodes = new Map<number, HTMLElement>();
@@ -172,7 +314,9 @@ export class Grid {
   private merges: Rect[] = [];
   private scale = 1;
   private dark = false;
-  private theme = themeColors;
+  private themeInfo: ThemeInfo = { colors: [...defaultThemeColors] };
+  private defaultFont: NormalFont = { name: 'Calibri', size: 11 };
+  private tables: TableLike[] = [];
   private raf = 0;
   private gestureRaf = 0;
   private keys = '';
@@ -181,9 +325,7 @@ export class Grid {
   private mountedHeaders = new Map<number, HTMLElement>();
   private mountedOverlays: HTMLElement[] = [];
   private headerGroup = element('div', 'grid-row');
-  private pinned = new Map<HTMLElement, { x: boolean; y: boolean }>();
-  private scrollX = 0;
-  private scrollY = 0;
+  private pinned = new WeakMap<HTMLElement, { x: boolean; y: boolean; rail: HTMLElement }>();
   private pointer?: number;
   private drag?: Drag;
   private readonly events = new AbortController();
@@ -196,15 +338,19 @@ export class Grid {
   freezeCol = false;
   filters = false;
   filteredColumns = new Set<number>();
+  private conditional: ConditionalFormatting;
+  private sparklines: Sparklines;
 
-  constructor(private book: Spreadsheet, private sheet: Worksheet, private actions: GridActions) {
+  constructor(private book: Spreadsheet, private sheet: Worksheet, private actions: GridActions, private drawings?: EmbeddedDrawings) {
+    this.conditional = new ConditionalFormatting(book);
+    this.sparklines = new Sparklines(book);
     const { signal } = this.events;
     this.viewport.tabIndex = 0;
     this.viewport.setAttribute('role', 'grid');
     this.viewport.setAttribute('aria-label', 'Cuadrícula de la hoja');
     this.viewport.setAttribute('aria-multiselectable', 'true');
     this.viewport.append(this.canvas);
-    this.canvas.append(this.layer, this.objectLayer, this.guide, this.sizeHint);
+    this.canvas.append(this.layer, this.drawingLayer, this.objectLayer, this.guide, this.sizeHint);
     this.guide.hidden = this.sizeHint.hidden = true;
     this.viewport.addEventListener('scroll', () => this.schedule(), { signal });
     this.viewport.addEventListener('wheel', event => {
@@ -231,6 +377,8 @@ export class Grid {
     const changed = this.sheet.id !== sheet.id || reset;
     this.sheet = sheet;
     this.projection = projection;
+    this.conditional.select(sheet);
+    this.sparklines.select(sheet);
     if (changed) {
       this.closeEditor(false);
       this.active = { row: 1, col: 1 }; this.end = this.active; this.selection = 'cells';
@@ -240,7 +388,16 @@ export class Grid {
     }
     this.scale = zoom / 100;
     this.dark = dark;
-    this.theme = workbookTheme((this.book.book as unknown as { _themes: unknown })._themes);
+    this.themeInfo = workbookThemeInfo((this.book.book as unknown as { _themes: unknown })._themes);
+    const { source } = this.book, normal = source?.normal;
+    this.defaultFont = normalFont(this.themeInfo, sheet);
+    this.defaultFont = { name: normal?.name ?? this.defaultFont.name, size: normal?.size ?? this.defaultFont.size };
+    const tables = (sheet as unknown as { tables?: Record<string, TableLike | { model?: TableLike }> }).tables;
+    this.tables = source?.sheets.get(sheet.id)?.tables
+      ?? Object.values(tables ?? {}).map(item => (item as { model?: TableLike })?.model ?? item as TableLike).filter(Boolean);
+    const showGridLines = !(sheet.views?.some(view => (view as { showGridLines?: boolean }).showGridLines === false) ||
+      (sheet.properties as unknown as { showGridLines?: boolean })?.showGridLines === false);
+    this.canvas.classList.toggle('uvxls-no-grid', !showGridLines);
     this.viewport.style.setProperty('--uvxls-zoom', String(this.scale));
     this.merges = this.book.merges(sheet);
     this.objects = this.book.images(sheet);
@@ -250,7 +407,13 @@ export class Grid {
       this.rowCount = Math.min(MAX_ROW, Math.max(this.rowCount, object.row + Math.ceil(object.height / 8)));
       this.colCount = Math.min(MAX_COL, Math.max(this.colCount, object.col + Math.ceil(object.width / 12)));
     }
+    for (const item of this.drawings?.forSheet(sheet) ?? []) {
+      const extent = drawingGridExtent(item, sheet);
+      this.rowCount = Math.min(MAX_ROW, Math.max(this.rowCount, extent.row));
+      this.colCount = Math.min(MAX_COL, Math.max(this.colCount, extent.col));
+    }
     this.geometry();
+    this.renderDrawings();
     this.renderObjects();
     this.invalidate();
   }
@@ -357,29 +520,40 @@ export class Grid {
   }
   invalidate() { this.keys = ''; this.schedule(); }
   private repaintSelection() { this.selectionPaint = true; this.schedule(); }
+  /**
+   * Cabeceras y paneles fijos: los ancla el navegador (`sticky`) dentro de un carril que llega al final
+   * de la hoja. Recolocarlos al recibir `scroll` llega un fotograma tarde y se ven temblar.
+   */
   private pin(node: HTMLElement, x: boolean, y: boolean) {
+    const now = this.pinned.get(node);
+    if (now ? now.x === x && now.y === y : !x && !y) return;
+    const { left, top } = now ? now.rail.style : node.style;
+    const place = [left, top, node.style.width, node.style.height].map(parseFloat) as [number, number, number, number];
     node.classList.toggle('uvxls-pin-x', x);
     node.classList.toggle('uvxls-pin-y', y);
+    if (now) { now.rail.replaceWith(node); this.pinned.delete(node); }
     if (x || y) {
-      this.pinned.set(node, { x, y });
-      this.translatePin(node, x, y);
-    } else if (this.pinned.delete(node)) node.style.translate = '';
+      const rail = element('div', 'rail');
+      node.replaceWith(rail);
+      rail.append(node);
+      this.pinned.set(node, { x, y, rail });
+    }
+    this.layout(node, ...place);
   }
-  private translatePin(node: HTMLElement, x: boolean, y: boolean) {
-    node.style.translate = (x ? this.scrollX : 0) + 'px ' + (y ? this.scrollY : 0) + 'px';
-  }
+  /** Lo que ocupa el sitio del nodo entre sus hermanos: su carril, si está anclado. */
+  private slot(node: HTMLElement) { return this.pinned.get(node)?.rail ?? node; }
   private layout(node: HTMLElement, x: number, y: number, w: number, h: number) {
-    node.style.left = x + 'px'; node.style.top = y + 'px';
+    const pin = this.pinned.get(node);
+    node.style.left = pin && !pin.x ? '' : x + 'px'; node.style.top = pin && !pin.y ? '' : y + 'px';
     node.style.width = w + 'px'; node.style.height = h + 'px';
+    if (!pin) return;
+    const rail = pin.rail.style;
+    rail.left = x + 'px'; rail.top = y + 'px';
+    if (pin.x) rail.right = '0'; else rail.width = w + 'px';
+    if (pin.y) rail.bottom = '0'; else rail.height = h + 'px';
   }
   private paint() {
     const { scrollTop, scrollLeft, clientWidth, clientHeight } = this.viewport;
-    const changedX = scrollLeft !== this.scrollX, changedY = scrollTop !== this.scrollY;
-    this.scrollX = scrollLeft; this.scrollY = scrollTop;
-    for (const [node, { x, y }] of this.pinned) {
-      if (!node.isConnected) this.pinned.delete(node);
-      else if ((x && changedX) || (y && changedY)) this.translatePin(node, x, y);
-    }
     const horizontal = this.cols.bounds(scrollLeft, Math.max(0, clientWidth - rowHeader));
     const vertical = this.rows.bounds(scrollTop, Math.max(0, clientHeight - colHeader));
     const keys = [horizontal.start, horizontal.end, vertical.start, vertical.end].join(':');
@@ -400,7 +574,7 @@ export class Grid {
       this.pin(corner, true, true);
       this.headerGroup.setAttribute('role', 'row');
       this.headerGroup.setAttribute('aria-rowindex', '1');
-      this.headerGroup.replaceChildren(corner);
+      this.headerGroup.replaceChildren(this.slot(corner));
       this.layer.replaceChildren(this.headerGroup);
     }
     this.keys = keys;
@@ -448,14 +622,15 @@ export class Grid {
         const grip = element('span', 'grip-row');
         grip.dataset.resize = 'row'; grip.dataset.index = String(row);
         header.append(grip);
-        group.append(header);
+        group.append(this.slot(header));
         fragment.append(group);
       }
       mountedRows.set(row, group);
-      if (relayout && group.firstElementChild instanceof HTMLElement) {
-        this.layout(group.firstElementChild, 0, colHeader + this.rows.start(view), rowHeader, this.rows.size(view));
+      const heading = group.querySelector<HTMLElement>('.uvxls-row-header');
+      if (relayout && heading) {
+        this.layout(heading, 0, colHeader + this.rows.start(view), rowHeader, this.rows.size(view));
       }
-      if (recolor) group.firstElementChild?.classList.toggle('uvxls-header-selected',
+      if (recolor) heading?.classList.toggle('uvxls-header-selected',
         this.selection === 'all' || this.selection === 'column' || (row >= rect.top && row <= rect.bottom));
       let sibling = group.firstElementChild?.nextElementSibling ?? null;
       for (const col of columns) {
@@ -471,7 +646,7 @@ export class Grid {
           if (relayout) this.layout(existing, rowHeader + this.cols.start(col), colHeader + this.rows.start(view), this.cols.size(col), this.rows.size(view));
           if (recolor) decorateSelection(existing, modelRow, modelCol);
           mounted.set(key, existing);
-          sibling = existing.nextElementSibling;
+          sibling = this.slot(existing).nextElementSibling;
           continue;
         }
         const node = element('div', 'cell');
@@ -485,21 +660,46 @@ export class Grid {
         this.pin(node, this.freezeCol && modelCol === 1, this.freezeRow && firstView === 1);
         const cell = this.sheet.findCell(modelRow, modelCol);
         const value = this.book.value(this.sheet, modelRow, modelCol);
-        if (typeof value === 'number' || value instanceof Date || typeof value === 'boolean') node.classList.add('uvxls-numeric');
-        node.textContent = displayValue(value, cell?.numFmt);
-        applyStyle(node, cell, this.theme, this.dark);
+        const formatted = formatCellValue(value, cell?.numFmt, { date1904: !!this.book.book.properties.date1904 });
+        const tableModel = tableForCell(this.tables, modelRow, modelCol);
+        const table = tableModel ? tableStyleForCell(tableModel, modelRow, modelCol, this.themeInfo.colors, this.book.source?.styles) : undefined;
+        const kind = valueKind(value);
+        if (kind === 'number' || kind === 'date') node.classList.add('uvxls-numeric');
+        const textNode = element('span', 'text');
+        node.append(textNode);
+        // El borde entre dos celdas es una sola línea: la traza la celda que lo pide más grueso y, a igualdad, la primera.
+        const edge = (side: Side) => this.edgeWidth(modelRow, modelCol, side), below = merge?.bottom ?? modelRow, beside = merge?.right ?? modelCol;
+        const above = modelRow > 1 && firstView > 1 ? this.edgeWidth(modelRow - 1, modelCol, 'bottom') : 0;
+        const before = modelCol > 1 ? this.edgeWidth(modelRow, modelCol - 1, 'right') : 0;
+        const joined = {
+          left: before > 0 && before >= edge('left'), top: above > 0 && above >= edge('top'),
+          right: this.edgeWidth(modelRow, beside + 1, 'left') > edge('right'), bottom: this.edgeWidth(below + 1, modelCol, 'top') > edge('bottom'),
+        };
+        applyStyle(node, cell, {
+          theme: this.themeInfo, defaultFont: this.defaultFont, dark: this.dark,
+          table, formatColor: formatted.color, valueKind: kind, joined,
+        }, textNode);
+        const editing = !!this.editor && this.editor.pos.row === modelRow && this.editor.pos.col === modelCol;
+        this.renderCellContent(node, textNode, cell, value, formatted.text, editing);
+        this.adjustCellContent(node, textNode, cell, value, kind, modelRow, modelCol, w, editing);
+        if (!editing) this.turnText(node, textNode, cell, w / this.scale, h / this.scale);
+        if (formatted.fill && !editing && textNode.textContent === formatted.text) this.renderFill(textNode, formatted.fill);
+        const effect = this.conditional.get(modelRow, modelCol);
+        if (effect) applyConditionalStyle(node, effect);
+        const sparkline = this.sparklines.get(modelRow, modelCol);
+        if (sparkline) applySparkline(node, sparkline, { width: w / this.scale, height: h / this.scale });
         if (!merge) mounted.set(key, node);
-        else this.mountedOverlays.push(node);
-        group.insertBefore(node, sibling);
+        else this.mountedOverlays.push(this.slot(node));
+        group.insertBefore(this.slot(node), sibling);
       }
     }
-    for (const [key, node] of this.mounted) if (!mounted.has(key)) node.remove();
+    for (const [key, node] of this.mounted) if (!mounted.has(key)) this.slot(node).remove();
     for (const [row, group] of this.mountedRows) if (!mountedRows.has(row)) group.remove();
     const mountedHeaders = new Map<number, HTMLElement>();
     let headerSibling = this.headerGroup.firstElementChild?.nextElementSibling ?? null;
     for (const col of columns) {
       let header = this.mountedHeaders.get(col);
-      if (header) headerSibling = header.nextElementSibling;
+      if (header) headerSibling = this.slot(header).nextElementSibling;
       else {
         header = element('div', 'header uvxls-col-header', letters(col));
         header.setAttribute('role', 'columnheader');
@@ -510,7 +710,7 @@ export class Grid {
         const grip = element('span', 'grip-col');
         grip.dataset.resize = 'col'; grip.dataset.index = String(col);
         header.append(grip);
-        this.headerGroup.insertBefore(header, headerSibling);
+        this.headerGroup.insertBefore(this.slot(header), headerSibling);
       }
       if (relayout) this.layout(header, rowHeader + this.cols.start(col), 0, this.cols.size(col), colHeader);
       if (recolor) header.classList.toggle('uvxls-header-selected',
@@ -523,25 +723,28 @@ export class Grid {
         filter.setAttribute('aria-pressed', String(this.filteredColumns.has(col)));
         this.layout(filter, rowHeader + this.cols.start(col + 1) - 25, colHeader + 1, 23, Math.min(22, this.rows.size(1) - 2));
         this.pin(filter, this.freezeCol && col === 1, this.freezeRow);
-        fragment.append(filter);
-        this.mountedOverlays.push(filter);
+        fragment.append(this.slot(filter));
+        this.mountedOverlays.push(this.slot(filter));
       }
     }
-    for (const [col, header] of this.mountedHeaders) if (!mountedHeaders.has(col)) header.remove();
+    for (const [col, header] of this.mountedHeaders) if (!mountedHeaders.has(col)) this.slot(header).remove();
     const bottom = this.visualRow(rect.bottom);
     if (this.selection === 'cells' && bottom && rows.includes(bottom) && columns.includes(rect.right)) {
       const handle = element('span', 'fill-handle');
       handle.title = 'Arrastra para rellenar';
       this.layout(handle, rowHeader + this.cols.start(rect.right + 1) - 8, colHeader + this.rows.start(bottom + 1) - 8, 8, 8);
       this.pin(handle, this.freezeCol && rect.right === 1, this.freezeRow && bottom === 1);
-      fragment.append(handle);
-      this.mountedOverlays.push(handle);
+      fragment.append(this.slot(handle));
+      this.mountedOverlays.push(this.slot(handle));
     }
     this.layer.append(fragment);
     this.mounted = mounted;
     this.mountedRows = mountedRows;
     this.mountedHeaders = mountedHeaders;
-    if (relayout) this.positionObjects();
+    if (relayout) {
+      this.positionDrawings();
+      this.positionObjects();
+    }
     this.positionEditor();
   }
   private indices(bounds: { start: number; end: number }, frozen: boolean) {
@@ -556,6 +759,90 @@ export class Grid {
     if (this.selection === 'row') return row >= rect.top && row <= rect.bottom;
     if (this.selection === 'column') return col >= rect.left && col <= rect.right;
     return contains(rect, row, col);
+  }
+  private drawingMetrics(): GridMetrics {
+    const colBase = defaultColumnPixels(this.sheet) * this.scale;
+    const rowBase = defaultRowPixels(this.sheet) * this.scale;
+    const colStart = (col: number) => col <= this.cols.count + 1
+      ? this.cols.start(col)
+      : this.cols.start(this.cols.count + 1) + (col - this.cols.count - 1) * colBase;
+    const rowStart = (row: number) => {
+      if (!this.projection) {
+        return row <= this.rows.count + 1
+          ? this.rows.start(row)
+          : this.rows.start(this.rows.count + 1) + (row - this.rows.count - 1) * rowBase;
+      }
+      let low = 0, high = this.projection.length;
+      while (low < high) {
+        const mid = (low + high) >>> 1;
+        if (this.projection[mid] < row) low = mid + 1;
+        else high = mid;
+      }
+      return this.rows.start(low + 1);
+    };
+    return {
+      colStart,
+      rowStart,
+      rowVisible: row => !!this.visualRow(row),
+      scale: this.scale,
+      filtered: !!this.projection,
+    };
+  }
+  private renderDrawings() {
+    const items = this.drawings?.forSheet(this.sheet) ?? [];
+    if (!items.length) {
+      if (this.mountedDrawings.length || this.renderedDrawings) {
+        this.drawingLayer.replaceChildren();
+        this.mountedDrawings = [];
+        this.renderedDrawings = undefined;
+      }
+      return;
+    }
+    const metrics = this.drawingMetrics();
+    const boxes = items.map(item => computeDrawingBox(item, metrics));
+    const reusable = this.renderedDrawings === items && this.mountedDrawings.every(entry => {
+      const box = boxes[entry.index];
+      if (!box.visible) return true;
+      const logicalW = box.w / this.scale, logicalH = box.h / this.scale;
+      return Math.abs(logicalW - entry.renderedW) <= 0.5 && Math.abs(logicalH - entry.renderedH) <= 0.5;
+    });
+    if (reusable) {
+      this.positionDrawings(metrics);
+      return;
+    }
+    const fragment = document.createDocumentFragment();
+    const next: typeof this.mountedDrawings = [];
+    items.forEach((item, index) => {
+      const box = boxes[index];
+      const logicalW = box.w / this.scale, logicalH = box.h / this.scale;
+      const content = this.drawings!.renderItem(item, logicalW, logicalH, this.book, this.sheet);
+      if (!content) return;
+      const wrap = element('div', 'drawing-item');
+      wrap.dataset.drawingKind = item.kind;
+      wrap.dataset.drawingOrder = String(item.order);
+      const stage = element('div', 'drawing-stage');
+      stage.style.width = Math.max(1, logicalW) + 'px';
+      stage.style.height = Math.max(1, logicalH) + 'px';
+      stage.append(content);
+      wrap.append(stage);
+      fragment.append(wrap);
+      next.push({ index, item, wrap, stage, renderedW: logicalW, renderedH: logicalH });
+    });
+    this.drawingLayer.replaceChildren(fragment);
+    this.renderedDrawings = items;
+    this.mountedDrawings = next;
+    this.positionDrawings(metrics);
+  }
+  private positionDrawings(metrics = this.drawingMetrics()) {
+    for (const entry of this.mountedDrawings) {
+      const box = computeDrawingBox(entry.item, metrics);
+      entry.wrap.hidden = !box.visible;
+      if (!box.visible) continue;
+      this.layout(entry.wrap, rowHeader + box.x, colHeader + box.y, box.w, box.h);
+      const sx = entry.renderedW > 0 ? box.w / entry.renderedW : this.scale;
+      const sy = entry.renderedH > 0 ? box.h / entry.renderedH : this.scale;
+      entry.stage.style.transform = Math.abs(sx - 1) < 1e-4 && Math.abs(sy - 1) < 1e-4 ? '' : 'scale(' + sx + ', ' + sy + ')';
+    }
   }
   private renderObjects() {
     const nodes = new Map<number, HTMLElement>();
@@ -858,18 +1145,183 @@ export class Grid {
       this.autoFit(grip.axis, grip.index);
     } else if (target.closest('.uvxls-cell')) { this.choose(this.point(event.clientX, event.clientY)); this.openEditor(); }
   };
+  private applyRunFont(span: HTMLElement, font: Partial<Font>) {
+    const colors = this.themeInfo.colors;
+    const color = colorHex(font.color, colors);
+    if (color) span.style.color = color;
+    if (font.bold !== undefined) span.style.fontWeight = font.bold ? '700' : '';
+    if (font.italic !== undefined) span.style.fontStyle = font.italic ? 'italic' : '';
+    if (font.underline !== undefined || font.strike !== undefined) {
+      const underline = font.underline !== undefined && underlineStyle(font.underline);
+      span.style.textDecorationLine = [underline && 'underline', font.strike && 'line-through'].filter(Boolean).join(' ');
+      span.style.textDecorationStyle = typeof font.underline === 'string' && font.underline.includes('double') ? 'double' : 'solid';
+    }
+    if (font.name || font.scheme) {
+      span.style.fontFamily = JSON.stringify(fontFamily(font, this.themeInfo, this.defaultFont.name)) + ', sans-serif';
+    }
+    if (font.size) span.style.fontSize = 'calc(' + font.size * 4 / 3 + 'px * var(--uvxls-zoom))';
+    if (font.vertAlign === 'superscript' || font.vertAlign === 'subscript') {
+      span.style.verticalAlign = font.vertAlign === 'superscript' ? 'super' : 'sub';
+      span.style.fontSize = '.75em';
+    }
+  }
+  private renderCellContent(node: HTMLElement, textNode: HTMLElement, cell: Cell | undefined, value: Scalar, formatted: string, editing: boolean) {
+    textNode.replaceChildren();
+    if (!editing) {
+      const raw = cell?.value as unknown;
+      if (raw && typeof raw === 'object' && !(raw instanceof Date) && 'richText' in raw) {
+        const runs = (raw as { richText?: { text?: string; font?: Partial<Font> }[] }).richText;
+        if (Array.isArray(runs) && runs.length) {
+          for (const run of runs) {
+            const span = document.createElement('span');
+            span.textContent = run.text ?? '';
+            if (run.font) this.applyRunFont(span, run.font);
+            textNode.append(span);
+          }
+          return;
+        }
+      }
+    }
+    // Sin ajuste de texto, Excel no parte la línea aunque el valor traiga saltos.
+    textNode.textContent = cell?.alignment?.wrapText ? formatted : formatted.replace(/\r?\n/g, '');
+  }
+  /** Texto girado: Excel lo coloca por la caja que ocupa ya girado y, si la celda lleva bordes, inclina también la celda. */
+  private turnText(node: HTMLElement, textNode: HTMLElement, cell: Cell | undefined, width: number, height: number) {
+    const alignment = cell?.alignment, degrees = alignment?.textRotation, context = this.textMeasure;
+    if (typeof degrees !== 'number' || !degrees || !context || !textNode.textContent) return;
+    const angle = degrees * Math.PI / 180, sin = Math.abs(Math.sin(angle)), cos = Math.cos(angle);
+    const zoom = (value: number) => 'calc(' + value.toFixed(2) + 'px * var(--uvxls-zoom))';
+    const lineHeight = this.textFont(context, cell) * 1.2;
+    let textWidth = Math.max(...textNode.textContent.split('\n').map(line => context.measureText(line).width)) + 1, textHeight = lineHeight;
+    if (alignment?.wrapText && textWidth > height / Math.max(sin, 0.2)) {
+      const available = Math.max(lineHeight, height / Math.max(sin, 0.2) - 4);
+      textHeight = Math.min(Math.ceil(textWidth / available), 12) * lineHeight;
+      textWidth = available;
+      textNode.style.width = zoom(textWidth);
+    }
+    const boxW = textWidth * cos + textHeight * sin, boxH = textWidth * sin + textHeight * cos;
+    const horizontal = node.style.textAlign, vertical = node.style.alignContent;
+    let x = horizontal === 'right' ? width - 2 - boxW / 2 : horizontal === 'center' ? width / 2 : 2 + boxW / 2;
+    const y = vertical === 'start' ? 1 + boxH / 2 : vertical === 'center' ? height / 2 : height - 1 - boxH / 2;
+    const { border } = cell ?? {};
+    if (Math.abs(degrees) < 90 && (border?.left?.style || border?.right?.style || border?.top?.style || border?.bottom?.style)) {
+      const slant = document.createElement('span');
+      slant.className = 'uvxls-slant';
+      slant.setAttribute('aria-hidden', 'true');
+      for (const property of ['backgroundColor', 'backgroundImage', 'backgroundSize', 'backgroundRepeat', 'backgroundPosition',
+        'borderTop', 'borderRight', 'borderBottom', 'borderLeft'] as const) slant.style[property] = node.style[property];
+      slant.style.transformOrigin = '0 100%';
+      slant.style.transform = 'skewX(' + -(Math.sign(degrees) * 90 - degrees) + 'deg)';
+      node.classList.add('uvxls-slanted');
+      node.prepend(slant);
+      if (horizontal === 'left') x = Math.max(width / 2, 2 + boxW / 2 - (height - y) / Math.tan(angle));
+      x += (height - y) / Math.tan(angle);
+    }
+    textNode.classList.add('uvxls-turned');
+    textNode.style.left = zoom(x);
+    textNode.style.top = zoom(y);
+    textNode.style.transform = 'translate(-50%, -50%) rotate(' + -degrees + 'deg)';
+  }
+  /** Grosor del borde de una celda, propio o de su tabla; 0 si no tiene. */
+  private edgeWidth(row: number, col: number, side: Side) {
+    const own = this.sheet.findCell(row, col)?.border?.[side]?.style;
+    if (own) return borderMetrics(own).width;
+    const table = tableForCell(this.tables, row, col);
+    const style = table && tableStyleForCell(table, row, col, this.themeInfo.colors, this.book.source?.styles)?.border?.[side]?.style;
+    return style ? borderMetrics(style).width : 0;
+  }
+  /** Formato contable: símbolo a la izquierda, cifra a la derecha y el carácter de relleno en medio. */
+  private renderFill(textNode: HTMLElement, { before, char, after }: NonNullable<FormattedValue['fill']>) {
+    const part = (text: string, className = '') => {
+      const span = document.createElement('span');
+      span.textContent = text;
+      if (className) span.className = className;
+      return span;
+    };
+    textNode.classList.add('uvxls-filled');
+    textNode.replaceChildren(part(before), part(char === ' ' ? ' ' : char.repeat(200), 'uvxls-fill'), part(after));
+  }
+  private cellEmpty(row: number, col: number) {
+    if (row < 1 || col < 1 || row > MAX_ROW || col > MAX_COL) return false;
+    if (this.merges.some(rect => contains(rect, row, col))) return false;
+    const value = this.book.value(this.sheet, row, col);
+    return value === null || value === undefined || value === '';
+  }
+  private adjustCellContent(node: HTMLElement, textNode: HTMLElement, cell: Cell | undefined, value: Scalar, kind: ValueKind,
+    row: number, col: number, widthPx: number, editing: boolean) {
+    const context = this.textMeasure;
+    if (!context || editing) return;
+    const alignment = cell?.alignment;
+    const wrap = !!alignment?.wrapText;
+    const rect = this.merges.find(range => contains(range, row, col));
+    const left = rect?.left ?? col, right = rect?.right ?? col;
+    const padding = 4 + (alignment?.indent ?? 0) * 9;
+    const contentWidth = Math.max(0, widthPx / this.scale - padding);
+    const displayed = textNode.textContent ?? '';
+    if (!displayed) return;
+    const measure = (text: string) => {
+      this.textFont(context, cell);
+      return context.measureText(text).width;
+    };
+    const textWidth = measure(displayed);
+    if (alignment?.shrinkToFit && !wrap && textWidth > contentWidth + 0.5) {
+      const ratio = Math.max(0.1, contentWidth / Math.max(1, textWidth));
+      const size = (cell?.font?.size ?? this.defaultFont.size) * 4 / 3;
+      textNode.style.fontSize = 'calc(' + size * ratio + 'px * var(--uvxls-zoom))';
+      return;
+    }
+    if (kind === 'number' || kind === 'date') {
+      if (textWidth <= contentWidth + 0.5) return;
+      if (kind === 'number' && /^general$/i.test(cell?.numFmt ?? 'General')) {
+        // Con formato General, Excel recorta decimales antes de rendirse a las almohadillas.
+        for (let digits = 10; digits > 0; digits--) {
+          const shorter = formatCellValue(Number(Number(value).toPrecision(digits)), 'General').text;
+          if (measure(shorter) <= contentWidth + 0.5) { textNode.textContent = shorter; return; }
+        }
+      }
+      const hashWidth = Math.max(1, measure('#'));
+      textNode.textContent = '#'.repeat(Math.max(4, Math.floor(contentWidth / hashWidth)));
+      return;
+    }
+    if (kind !== 'text' || wrap || textWidth <= contentWidth + 0.5 || alignment?.textRotation) return;
+    const horizontal = alignment?.horizontal as string | undefined;
+    const direction: 'left' | 'right' | 'center' = !horizontal || horizontal === 'general' ? 'left'
+      : horizontal === 'right' ? 'right' : horizontal === 'center' || horizontal === 'centerContinuous' ? 'center' : 'left';
+    const columnWidth = (index: number) => (this.cols.start(index + 1) - this.cols.start(index)) / this.scale;
+    let free = 0;
+    if (direction !== 'left') {
+      for (let index = left - 1; index >= 1 && this.cellEmpty(row, index); index--) free += columnWidth(index);
+    }
+    if (direction !== 'right') {
+      for (let index = right + 1; index <= this.colCount && this.cellEmpty(row, index); index++) free += columnWidth(index);
+    }
+    const extended = contentWidth + free;
+    if (extended <= contentWidth + 0.5) return;
+    const visible = Math.min(textWidth, extended);
+    node.classList.add('uvxls-overflow');
+    textNode.style.width = 'calc(' + visible + 'px * var(--uvxls-zoom))';
+    textNode.style.overflow = 'hidden';
+    textNode.style.textOverflow = 'clip';
+    const shift = direction === 'right' ? Math.max(0, visible - contentWidth)
+      : direction === 'center' ? Math.max(0, (visible - contentWidth) / 2) : 0;
+    if (shift) {
+      textNode.style.position = 'relative';
+      textNode.style.left = 'calc(' + (-shift) + 'px * var(--uvxls-zoom))';
+    }
+  }
   private textFont(context: CanvasRenderingContext2D, cell?: Cell) {
     const font = cell?.font;
-    const size = font?.size ? font.size * 4 / 3 : 13;
+    const size = (font?.size ?? this.defaultFont.size) * 4 / 3;
+    const name = fontFamily(font, this.themeInfo, this.defaultFont.name);
     context.font = (font?.italic ? 'italic ' : '') + (font?.bold ? 'bold ' : '') + size + 'px ' +
-      (font?.name ? JSON.stringify(font.name) + ', "Carlito", "Liberation Sans", "DejaVu Sans"' : '"Segoe UI Variable", "Segoe UI", system-ui, "Noto Sans", Cantarell, "Liberation Sans", "DejaVu Sans"') + ', sans-serif';
+      JSON.stringify(name) + ', "Carlito", "Liberation Sans", "DejaVu Sans", sans-serif';
     return size;
   }
   private rowTextHeight(context: CanvasRenderingContext2D, cell: Cell | undefined, row: number, col: number, text: string, wrap: boolean) {
     const fontSize = this.textFont(context, cell);
     const merge = this.merges.find(rect => contains(rect, row, col));
     const width = (this.cols.start((merge?.right ?? col) + 1) - this.cols.start(col)) / this.scale;
-    const available = Math.max(12, width - 15 - (cell?.alignment?.indent ?? 0) * 8);
+    const available = Math.max(12, width - 5 - (cell?.alignment?.indent ?? 0) * 9);
     let lines = 0;
     for (const paragraph of text.split(/\r?\n/)) {
       lines++;
@@ -1003,7 +1455,7 @@ export class Grid {
     if (!editor) return;
     this.editor = undefined;
     const { field: input, pos, initial } = editor;
-    input.remove();
+    this.slot(input).remove();
     if (commit && input.value !== initial) this.actions.edited(pos, input.value, editor.multiline);
   }
   destroy() {
@@ -1012,6 +1464,7 @@ export class Grid {
     this.cancel();
     this.resize.disconnect();
     cancelAnimationFrame(this.raf);
+    this.drawings?.dispose();
     this.viewport.remove();
   }
 }

@@ -16,6 +16,8 @@ export interface HostContextOptions {
   getFileName: () => string;
   getTheme: () => EffectiveTheme;
   readFile: (path: string) => Promise<Uint8Array>;
+  officeFonts: (families: string[]) => Promise<Record<string, string[]>>;
+  wordLayout: (bytes: Uint8Array, prefix: string) => Promise<Uint8Array>;
   listSiblingFiles: (extensions?: string[]) => Promise<string[]>;
   copyImage: (
     pngBytes: Uint8Array,
@@ -74,6 +76,14 @@ export class HostContext implements PluginHostContext {
 
   listSiblingFiles(extensions?: string[]): Promise<string[]> {
     return this.options.listSiblingFiles(extensions);
+  }
+
+  officeFonts(families: string[]): Promise<Record<string, string[]>> {
+    return this.options.officeFonts(families);
+  }
+
+  wordLayout(bytes: Uint8Array, prefix: string): Promise<Uint8Array> {
+    return this.options.wordLayout(bytes, prefix);
   }
 
   copyImage(

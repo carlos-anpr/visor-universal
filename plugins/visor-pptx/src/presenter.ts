@@ -1,3 +1,4 @@
+import { wheelPager } from './wheel-pager';
 import { button, fitCanvas, select } from './controls';
 import { hidden, type Presentation } from './pptx-parser';
 import { html, renderSlide } from './slide-renderer';
@@ -124,6 +125,12 @@ export class Presenter {
     );
     for (const node of this.inactive) node.inert = true;
     document.body.append(screen);
+    const pager = wheelPager();
+    screen.addEventListener('wheel',event => {
+      event.preventDefault();
+      const step = event.ctrlKey || event.metaKey ? 0 : pager(event);
+      if (step) this.step(step);
+    },{passive:false});
     screen.addEventListener('pointermove',this.reveal);
     hud.addEventListener('focusin',this.reveal);
     hud.addEventListener('focusout',this.reveal);

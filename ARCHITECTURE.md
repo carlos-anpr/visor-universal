@@ -101,6 +101,7 @@ Todos los comandos devuelven `Result<T, String>` y se invocan vía `window.__TAU
 7. `list_plugins() -> Result<Vec<InstalledPluginInfo>, String>`
    - `InstalledPluginInfo { manifest: PluginManifest, enabled: bool, install_dir: String, bundled: bool }`
 8. `resolve_plugin_for_path(path: String) -> Result<Option<InstalledPluginInfo>, String>`
+   - Primero por extensión. Si ningún plugin instalado la declara y el contenido es texto plano (`text_sniff`), devuelve el plugin de `txt`.
 9. `install_plugin_package(package_path: String) -> Result<InstalledPluginInfo, String>`
 10. `install_plugin_dir(dir_path: String) -> Result<InstalledPluginInfo, String>`
 11. `uninstall_plugin(plugin_id: String) -> Result<(), String>`
@@ -136,6 +137,11 @@ export interface PluginHostContext {
   pickFile(filters?: Array<{ name: string; extensions: string[] }>): Promise<string | null>;
   /** Abre diálogo Guardar como... */
   pickSavePath(defaultName?: string, filters?: Array<{ name: string; extensions: string[] }>): Promise<string | null>;
+
+  /** Rutas de las fuentes en la nube que Office ya descargó, por familia (opcional) */
+  officeFonts?(families: string[]): Promise<Record<string, string[]>>;
+  /** Maqueta un .docx con el motor nativo; devuelve JSON { fonts, css, pages, media } (opcional) */
+  wordLayout?(bytes: Uint8Array, prefix: string): Promise<Uint8Array>;
 
   /** Notifica al shell si el documento tiene cambios sin guardar */
   setDirty(dirty: boolean): void;

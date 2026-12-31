@@ -1,5 +1,6 @@
 import JSZip from 'jszip';
 import { attr, child, children, descendants, emptyRelationships, emu, ns, num, relId, relationships, relPath, xml } from './xml';
+import { metafileToSvg } from './metafile';
 
 export interface Slide {
   path: string;
@@ -25,7 +26,7 @@ export interface Presentation {
   width: number;
   height: number;
   parts: Map<string, Document>;
-  images: Map<string, { blob: Blob; url: string }>;
+  images: Map<string, { blob: Blob; url: string; size?: [number, number] }>;
   addedImages: Map<string, Uint8Array>;
   next: number;
   slides: Slide[];
@@ -33,8 +34,9 @@ export interface Presentation {
 
 export const imageTypes: Record<string, string> = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
-  svg: 'image/svg+xml', webp: 'image/webp',
+  svg: 'image/svg+xml', webp: 'image/webp', bmp: 'image/bmp', jfif: 'image/jpeg', jpe: 'image/jpeg',
 };
+const metafile = (path: string) => /\.(emf|wmf)$/i.test(path);
 export function imageType(path: string) {
   const extension = path.split('.').pop()?.toLowerCase() ?? '';
   return Object.hasOwn(imageTypes, extension) ? imageTypes[extension] : '';
@@ -51,9 +53,23 @@ export function notesBody(doc?: Document): Element | undefined {
   ), 'txBody');
 }
 
+/** Tamaño natural en píxeles CSS, necesario para los rellenos en mosaico. */
+function naturalSize(bytes: Uint8Array): [number, number] | undefined {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (bytes.length > 24 && view.getUint32(0) === 0x89504e47) return [view.getUint32(16), view.getUint32(20)];
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return undefined;
+  for (let i = 2; i + 9 < bytes.length && bytes[i] === 0xff;) {
+    const marker = bytes[i + 1];
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) return [view.getUint16(i + 7), view.getUint16(i + 5)];
+    i += 2 + view.getUint16(i + 2);
+  }
+}
+
 export function addImageResource(deck: Presentation, path: string, bytes: Uint8Array) {
-  const blob = new Blob([Uint8Array.from(bytes)], { type: imageType(path) });
-  deck.images.set(path, { blob, url: URL.createObjectURL(blob) });
+  const vector = metafile(path) ? metafileToSvg(bytes) : undefined;
+  if (metafile(path) && !vector) return;
+  const blob = vector ? new Blob([vector], { type: 'image/svg+xml' }) : new Blob([Uint8Array.from(bytes)], { type: imageType(path) });
+  deck.images.set(path, { blob, url: URL.createObjectURL(blob), size: vector ? undefined : naturalSize(bytes) });
 }
 
 export function disposeImages(deck: Presentation) {
@@ -94,7 +110,13 @@ export async function parsePresentation(bytes: Uint8Array): Promise<Presentation
   };
   const media = new Set<string>();
   const collectMedia = (links: ReturnType<typeof relationships>) => {
-    for (const rel of links) if (rel.type === 'image' && imageType(rel.target)) media.add(rel.target);
+    for (const rel of links) if (rel.type === 'image' && (imageType(rel.target) || metafile(rel.target))) media.add(rel.target);
+  };
+  // Gráficos y SmartArt viven en partes propias, con sus imágenes relacionadas.
+  const readEmbedded = async (links: ReturnType<typeof relationships>) => {
+    for (const rel of links) if (['chart', 'chartEx', 'diagramData', 'diagramDrawing', 'diagramLayout', 'diagramColors', 'diagramQuickStyle'].includes(rel.type)) {
+      try { collectMedia(await readContext(rel.target)); } catch { /* Un objeto dañado no impide abrir el resto. */ }
+    }
   };
   for (const node of children(child(doc.documentElement, 'sldIdLst'), 'sldId')) {
     const rid = relId(node);
@@ -110,9 +132,11 @@ export async function parsePresentation(bytes: Uint8Array): Promise<Presentation
     const theme = masterLinks.find(rel => rel.type === 'theme')?.target ??
       mainLinks.find(rel => rel.type === 'theme')?.target ?? 'ppt/theme/theme1.xml';
     await part(theme);
+    collectMedia(await readContext(theme));
     const notesPath = links.find(rel => rel.type === 'notesSlide')?.target;
     const body = notesPath && notesBody(await part(notesPath));
     const notes = body ? textOf(body) : '';
+    for (const list of [links, layoutLinks, masterLinks]) await readEmbedded(list);
     collectMedia(links);
     collectMedia(layoutLinks);
     collectMedia(masterLinks);

@@ -145,11 +145,11 @@ Los paquetes oficiales están en `dist-plugins/` del repositorio. Arrastra cualq
 ```text
 dist-plugins/
 ├── visor-pdf-1.0.11.uvplugin
-├── visor-docx-1.3.2.uvplugin
-├── visor-xlsx-1.3.2.uvplugin
+├── visor-docx-1.5.0.uvplugin
+├── visor-xlsx-1.5.1.uvplugin
 ├── visor-md-1.1.1.uvplugin
 ├── visor-code-1.2.6.uvplugin
-├── visor-pptx-1.1.1.uvplugin
+├── visor-pptx-1.4.0.uvplugin
 ├── visor-img-1.0.3.uvplugin
 ├── visor-epub-1.1.1.uvplugin
 ├── visor-archive-1.0.0.uvplugin
@@ -171,14 +171,16 @@ También puedes generarlos tú mismo con `uv-pack` (ver [Crear un plugin](#crea-
 
 Diez plugins oficiales (nueve visores de formatos + la extensión opcional de compartición LAN), un solo lenguaje: instalar, arrastrar, usar. Todos funcionan sin conexión a internet y bajo una CSP estricta.
 
+Un archivo con una extensión desconocida, o sin ella, se abre en el visor de texto si su contenido es texto plano.
+
 | Plugin | Versión | Formatos / Tipo | Lo mejor |
 |:--|:---:|:--|:--|
 | **Visor PDF** | `1.0.11` | `.pdf` | Leer, buscar, anotar, firmar y reorganizar páginas |
-| **Visor Word** | `1.3.2` | `.docx`, `.doc`, `.rtf` | Render fiel, búsqueda, formato y tablas |
-| **Visor Excel y CSV** | `1.3.2` | `.xlsx`, `.xlsm`, `.xls`, `.ods`, `.csv`, `.tsv` | Fórmulas, dinámicas, gráficos y dashboard |
+| **Visor Word** | `1.5.0` | `.docx`, `.doc`, `.rtf` | Páginas y líneas como en Word (motor nativo), búsqueda, formato y tablas |
+| **Visor Excel y CSV** | `1.5.1` | `.xlsx`, `.xlsm`, `.xls`, `.ods`, `.csv`, `.tsv` | Formatos y estilos como en Excel, fórmulas, dinámicas, gráficos y dashboard |
 | **Visor Markdown** | `1.1.1` | `.md`, `.markdown`, `.mdown`, `.mkd` | Vista previa con KaTeX, Mermaid y Chart.js |
 | **Visor Código, Datos y Web** | `1.2.6` | JSON, XML, YAML, TOML, HTML, SVG, TXT y +20 lenguajes | CodeMirror, lista de coincidencias con vista previa, árbol y web |
-| **Visor PowerPoint** | `1.1.1` | `.pptx`, `.ppsx`, `.potx` | Presentación automática y edición WYSIWYG |
+| **Visor PowerPoint** | `1.4.0` | `.pptx`, `.ppsx`, `.potx` | Diapositivas como en PowerPoint, presentación automática y edición WYSIWYG |
 | **Visor Imágenes** | `1.0.3` | `.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`, `.bmp`, `.ico`, `.avif` | Navegación por carpeta y portapapeles dual |
 | **Lector de eBooks** | `1.1.1` | `.epub`, `.fb2`, `.cbz` | Índice TOC, modo continuo tipo PDF, Sepia, marcadores y búsqueda |
 | **Visor de Comprimidos** | `1.0.0` | `.zip`, `.tar`, `.tgz`, `.gz` | Árbol de contenido, búsqueda, extracción selectiva y apertura directa en pestaña o vista dividida |
@@ -197,9 +199,10 @@ Diez plugins oficiales (nueve visores de formatos + la extensión opcional de co
 </details>
 
 <details>
-<summary><strong>📝 Visor Word 1.3.2 — DOCX fiel, sin Office</strong></summary>
+<summary><strong>📝 Visor Word 1.5.0 — DOCX fiel, sin Office</strong></summary>
 
-- **Render fiel** con docx-preview: estilos, tablas, listas, imágenes y encabezados.
+- **Render fiel** con motor nativo: mismas páginas y líneas que Word, con guiones a final de línea, columnas, letra capital, notas, tablas anidadas y marcas de agua por sección.
+- **Gráficos, SmartArt, formas y efectos de imagen** dibujados con el motor del Visor PowerPoint.
 - **Búsqueda y reemplazo**, edición de formato y tablas, y **exportación a HTML**.
 - **Compatibilidad total**: abre `.docx`, `.doc` (Word 97–2003) y `.rtf`. Los formatos antiguos se convierten sin Office ni internet.
 - **Guardado seguro**: al guardar un `.doc` o `.rtf` se crea una copia `.docx` y el original permanece intacto.
@@ -241,14 +244,17 @@ Diez plugins oficiales (nueve visores de formatos + la extensión opcional de co
 </details>
 
 <details>
-<summary><strong>📽️ Visor PowerPoint 1.1.1 — presentar y editar</strong></summary>
+<summary><strong>📽️ Visor PowerPoint 1.4.0 — presentar y editar</strong></summary>
 
 - **Render fiel al tema**: fondos, degradados, formas, listas, tablas, imágenes, grupos, notas del orador, miniaturas y clasificador.
+- **Rueda del ratón**: con la lámina ajustada a la ventana, cada paso cambia de diapositiva, como en PowerPoint.
 - **Modo Presentación**: pantalla completa con `F5` o `Shift+F5` (desde la actual), avance manual o **automático** (3–20 s, bucle, transiciones), salto por número, pantalla negra (`B`) o blanca (`W`) y salida con `Esc`.
 - **Modo Editar WYSIWYG**: edición en el sitio sobre la diapositiva, sin `<textarea>`; negrita, cursiva, subrayado, tamaño y color aplicados solo a la selección o al párrafo tocado, conservando viñetas y estilos.
 - **Organización**: insertar cuadros de texto e imágenes, mover, duplicar, reordenar, ocultar o eliminar diapositivas, con deshacer/rehacer.
 - **Archivo**: guardado OOXML real que conserva temas, patrones, diseños y medios; **Guardar como…** `.pptx`, exportación HTML e impresión A4 horizontal.
-- **Límites honestos**: no reproduce gráficos, SmartArt, vídeo ni animaciones originales de PowerPoint; el aspecto final depende de las fuentes instaladas.
+- **Gráficos y SmartArt**: columnas, barras, líneas, áreas y tartas, también en 3D; el SmartArt sin dibujo guardado se compone a partir de su definición.
+- **Volumen**: biseles, extrusión, materiales, luces y reflejos.
+- **Límites honestos**: no reproduce vídeo ni animaciones originales de PowerPoint; el volumen, los gráficos 3D y algunos diseños de SmartArt son aproximados, y el aspecto final depende de las fuentes instaladas.
 </details>
 
 <details>
@@ -288,7 +294,7 @@ Diez plugins oficiales (nueve visores de formatos + la extensión opcional de co
 - **Grupos de pestañas estilo Chrome**: agrupa documentos abiertos en bloques con nombre y 9 colores (o color **automático**), contrae y expande con transición suave, arrastra pestañas dentro/fuera de grupos o mueve grupos enteros, y restaura todo al reiniciar (`Alt+G` para agrupar la pestaña activa).
 - **Paleta rápida (`Ctrl+K`)**: busca al instante (sin distinguir acentos ni mayúsculas) entre pestañas abiertas, grupos, archivos recientes y acciones del shell (`>`).
 - **Menú contextual en pestañas**: gestionar grupos, **Abrir ubicación del archivo** en el Explorador de Windows (con el archivo seleccionado), enviar a dispositivos emparejados, cerrar pestaña o cerrar otras.
-- **Pestañas múltiples** con indicador de cambios sin guardar y restauración de sesión. Las pestañas se crean en espera y se cargan al activarlas; el precargado en inactividad y al pasar el ratón deja el plugin listo antes del clic.
+- **Pestañas múltiples** con indicador de cambios sin guardar y restauración de la sesión completa. La rueda del ratón las recorre desde cualquier punto de la barra superior: hacia arriba, al último documento; hacia abajo, al primero. Las pestañas se crean en espera y se cargan al activarlas; el precargado en inactividad y al pasar el ratón deja el plugin listo antes del clic.
 - **Aviso al salir con cambios sin guardar**: si hay un documento pendiente, pregunta si quieres guardarlo, descartarlo o cancelar; si hay varios, muestra la lista completa con iconos y permite **Guardar todos y salir**. Si un guardado falla o cancelas un «Guardar como», el cierre se detiene y se activa esa pestaña para no perder nada.
 - **Instancia única**: si ya hay una ventana abierta, abrir otro archivo desde el Explorador lo añade como pestaña, restaura la ventana y la trae al frente. `--new-window` abre una instancia independiente.
 - **Crear documento nuevo** con `Ctrl+N` o el botón `+`: Markdown, Word, Excel, texto, JSON o HTML desde plantillas válidas, creadas de forma atómica y abiertas al instante.
@@ -436,6 +442,8 @@ Arrastra `mi-plugin.uvplugin` sobre Visor Universal y abre un `.md`. Ya está: t
 | `listSiblingFiles(extensions?)` | Lista archivos de la misma carpeta, filtrados por extensión |
 | `copyImage(pngBytes, options?)` | Copia una imagen PNG al portapapeles nativo (mapa de bits, PNG y archivo) |
 | `pickFile(filters?)` / `pickSavePath(defaultName?, filters?)` | Diálogos nativos de apertura y guardado |
+| `officeFonts(families)` | Fuentes en la nube que Office ya descargó en el equipo (solo lectura) |
+| `wordLayout(bytes, prefix)` | Maqueta un `.docx` con el motor nativo y devuelve sus páginas en JSON |
 | `setDirty(bool)` / `setStatus({ left, center, right })` | Integración con pestañas y barra de estado |
 | `notify(message, level)` | Avisos toast del shell |
 | `invokeBackend(method, params)` | Llama al backend Rust del plugin (JSON-RPC) |
@@ -562,6 +570,7 @@ Valida el paquete con `cargo run -p uv-pack -- ruta/al/plugin`. El error indica 
 visor-universal/
 ├── crates/
 │   ├── plugin-core/        # Manifiesto, registro, instalador ZIP y backend JSON-RPC
+│   ├── uv-word/            # Maquetación de Word con WordCraft
 │   └── uv-pack/            # CLI para validar y empaquetar .uvplugin
 ├── src-tauri/              # Host nativo: IPC, protocolo uvplugin://, ventana
 ├── ui/                     # Shell: pestañas, temas, sesión y cargador de plugins
@@ -577,7 +586,7 @@ visor-universal/
 
 ## Licencia
 
-MIT. Consulta [LICENSE](LICENSE).
+MIT. Consulta [LICENSE](LICENSE) y los [avisos de terceros](AVISOS.md).
 
 ---
 
