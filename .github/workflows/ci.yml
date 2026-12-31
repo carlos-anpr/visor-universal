@@ -42,9 +42,16 @@ jobs:
         shell: bash
         run: |
           set -e
+          # Unos visores usan código de otros (Word y Excel, el de PowerPoint): se instala todo antes de comprobar.
           for dir in ui plugins/*/; do
             [ -f "$dir/tsconfig.json" ] || continue
-            echo "::group::$dir"
-            (cd "$dir" && npm ci --no-audit --no-fund && npx tsc --noEmit -p .)
+            echo "::group::npm ci $dir"
+            (cd "$dir" && npm ci --no-audit --no-fund)
+            echo "::endgroup::"
+          done
+          for dir in ui plugins/*/; do
+            [ -f "$dir/tsconfig.json" ] || continue
+            echo "::group::tsc $dir"
+            (cd "$dir" && npx tsc --noEmit -p .)
             echo "::endgroup::"
           done
